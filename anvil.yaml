@@ -1,9 +1,13 @@
 allow_embedding: false
-name: Minimal Theme 2
-package_name: Minimal_Theme_2
+metadata: {description: Sierra Leone Ports and Harbours Authority D365 reports for Finance, title: SLPHA - D365 - Reports}
+name: SLPHA - D365 - Reports
+package_name: SLPHA___D365___Reports
 runtime_options:
   client_version: '3'
   server_spec: {base: python314}
   version: 3
-services: []
+services:
+- client_config: {enable_v2: true}
+  server_config: {}
+  source: /runtime/services/tables.yml
 startup: {module: Form1, type: form}
