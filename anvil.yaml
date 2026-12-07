@@ -1,4 +1,37 @@
 allow_embedding: false
+db_schema:
+  users:
+    client: none
+    columns:
+    - admin_ui: {order: 0}
+      name: email
+      type: string
+    - admin_ui: {order: 1}
+      name: enabled
+      type: bool
+    - admin_ui: {order: 2}
+      name: signed_up
+      type: datetime
+    - admin_ui: {order: 3}
+      name: password_hash
+      type: string
+    - admin_ui: {order: 4}
+      name: confirmed_email
+      type: bool
+    - admin_ui: {order: 5}
+      name: remembered_logins
+      type: simpleObject
+    - admin_ui: {order: 6}
+      name: can_view_finance_exports
+      type: bool
+    - admin_ui: {order: 7}
+      name: can_sync_finance
+      type: bool
+    - admin_ui: {order: 8}
+      name: finance_admin
+      type: bool
+    server: full
+    title: Users
 metadata: {description: Sierra Leone Ports and Harbours Authority D365 reports for Finance, title: SLPHA - D365 - Reports}
 name: SLPHA - D365 - Reports
 package_name: SLPHA___D365___Reports
@@ -10,5 +43,9 @@ services:
 - client_config: {enable_v2: true}
   server_config: {}
   source: /runtime/services/tables.yml
+- client_config: {allow_signup: false}
+  server_config: {user_table: users}
+  source: /runtime/services/anvil/users.yml
+- {source: /runtime/services/anvil/tests.yml}
 startup: {module: Form1, type: form}
 uplink_visible: true

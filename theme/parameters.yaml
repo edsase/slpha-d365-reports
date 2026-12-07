@@ -1,6 +1,6 @@
 color_scheme:
   colors:
-  - {color: '#176b87', name: Primary}
+  - {color: '#102d40', name: Primary}
   - {color: '#f7f8fa', name: Background}
   - {color: '#ffffff', name: Surface}
   - {color: '#1d2430', name: Text}
