@@ -1,4 +1,5 @@
 from anvil import *
+import anvil.server
 from ._anvil_designer import ReportRowTemplate
 class ReportRow(ReportRowTemplate):
     def __init__(self, **properties):
