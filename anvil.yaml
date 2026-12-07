@@ -1,35 +1,241 @@
 allow_embedding: false
 db_schema:
+  bc_finance_rows:
+    client: none
+    columns:
+    - admin_ui: {}
+      name: partition_id
+      type: string
+    - admin_ui: {}
+      name: row_key
+      type: string
+    - admin_ui: {}
+      name: business_date
+      type: string
+    - admin_ui: {}
+      name: payload
+      type: simpleObject
+    server: full
+    title: bc_finance_rows
+  bc_sync_chunks:
+    client: none
+    columns:
+    - admin_ui: {}
+      name: job_id
+      type: string
+    - admin_ui: {}
+      name: file_key
+      type: string
+    - admin_ui: {}
+      name: chunk_index
+      type: number
+    - admin_ui: {}
+      name: sha256
+      type: string
+    - admin_ui: {}
+      name: size
+      type: number
+    - admin_ui: {}
+      name: data
+      type: media
+    server: full
+    title: bc_sync_chunks
+  bc_sync_files:
+    client: none
+    columns:
+    - admin_ui: {}
+      name: job_id
+      type: string
+    - admin_ui: {}
+      name: file_key
+      type: string
+    - admin_ui: {}
+      name: path
+      type: string
+    - admin_ui: {}
+      name: size
+      type: number
+    - admin_ui: {}
+      name: sha256
+      type: string
+    - admin_ui: {}
+      name: chunks
+      type: number
+    - admin_ui: {}
+      name: verified
+      type: bool
+    - admin_ui: {}
+      name: reconciled
+      type: bool
+    - admin_ui: {}
+      name: partition_id
+      type: string
+    - admin_ui: {}
+      name: row_count
+      type: number
+    - admin_ui: {}
+      name: totals
+      type: simpleObject
+    server: full
+    title: bc_sync_files
+  bc_sync_jobs:
+    client: none
+    columns:
+    - admin_ui: {}
+      name: job_id
+      type: string
+    - admin_ui: {}
+      name: source_id
+      type: string
+    - admin_ui: {}
+      name: profile
+      type: string
+    - admin_ui: {}
+      name: refresh_months
+      type: number
+    - admin_ui: {}
+      name: trigger
+      type: string
+    - admin_ui: {}
+      name: requested_by
+      target: users
+      type: link_single
+    - admin_ui: {}
+      name: status
+      type: string
+    - admin_ui: {}
+      name: requested_at
+      type: datetime
+    - admin_ui: {}
+      name: started_at
+      type: datetime
+    - admin_ui: {}
+      name: finished_at
+      type: datetime
+    - admin_ui: {}
+      name: heartbeat_at
+      type: datetime
+    - admin_ui: {}
+      name: worker_id
+      type: string
+    - admin_ui: {}
+      name: lease_token
+      type: string
+    - admin_ui: {}
+      name: step
+      type: string
+    - admin_ui: {}
+      name: manifest
+      type: simpleObject
+    - admin_ui: {}
+      name: manifest_sha256
+      type: string
+    - admin_ui: {}
+      name: files_total
+      type: number
+    - admin_ui: {}
+      name: files_verified
+      type: number
+    - admin_ui: {}
+      name: bytes_total
+      type: number
+    - admin_ui: {}
+      name: bytes_uploaded
+      type: number
+    - admin_ui: {}
+      name: verify_task_id
+      type: string
+    - admin_ui: {}
+      name: verify_dispatch_at
+      type: datetime
+    - admin_ui: {}
+      name: verify_owner
+      type: string
+    - admin_ui: {}
+      name: report_index
+      type: simpleObject
+    - admin_ui: {}
+      name: error
+      type: string
+    server: full
+    title: bc_sync_jobs
+  bc_sync_state:
+    client: none
+    columns:
+    - admin_ui: {}
+      name: source_id
+      type: string
+    - admin_ui: {}
+      name: active_job_id
+      type: string
+    - admin_ui: {}
+      name: latest_job_id
+      type: string
+    - admin_ui: {}
+      name: last_job_id
+      type: string
+    - admin_ui: {}
+      name: worker_id
+      type: string
+    - admin_ui: {}
+      name: worker_seen_at
+      type: datetime
+    - admin_ui: {}
+      name: last_schedule_slot
+      type: string
+    server: full
+    title: bc_sync_state
   users:
     client: none
     columns:
-    - admin_ui: {order: 0}
+    - admin_ui: {}
+      client_hidden: null
       name: email
       type: string
-    - admin_ui: {order: 1}
+    - admin_ui: {}
+      client_hidden: null
       name: enabled
       type: bool
-    - admin_ui: {order: 2}
+    - admin_ui: {}
+      client_hidden: null
       name: signed_up
       type: datetime
-    - admin_ui: {order: 3}
+    - admin_ui: {}
+      client_hidden: null
       name: password_hash
       type: string
-    - admin_ui: {order: 4}
+    - admin_ui: {}
+      client_hidden: null
       name: confirmed_email
       type: bool
-    - admin_ui: {order: 5}
+    - admin_ui: {}
+      client_hidden: null
       name: remembered_logins
       type: simpleObject
-    - admin_ui: {order: 6}
+    - admin_ui: {}
+      client_hidden: null
       name: can_view_finance_exports
       type: bool
-    - admin_ui: {order: 7}
+    - admin_ui: {}
+      client_hidden: null
       name: can_sync_finance
       type: bool
-    - admin_ui: {order: 8}
+    - admin_ui: {}
+      client_hidden: null
       name: finance_admin
       type: bool
+    - admin_ui: {}
+      client_hidden: null
+      name: last_login
+      type: datetime
+    - admin_ui: {}
+      client_hidden: null
+      name: n_password_failures
+      type: number
+    - admin_ui: {}
+      name: can_admin_finance_sync
+      type: bool
+    indexes: []
     server: full
     title: Users
 metadata: {description: Sierra Leone Ports and Harbours Authority D365 reports for Finance, title: SLPHA - D365 - Reports}
@@ -39,13 +245,26 @@ runtime_options:
   client_version: '3'
   server_spec: {base: python314}
   version: 3
+scheduled_tasks:
+- job_id: bc-finance-hourly
+  task_name: bc_scheduled_refresh
+  time_spec:
+    at: {minute: 0}
+    every: hour
+    n: 1
+secrets:
+  bc_sync_worker_token:
+    type: secret
+    value:
+      6YFMZ4MBBDX2E6SH: {? '' : KKCTi1cgqcwnEH0S22Ql3gBSiohCbuBzRcDsaNJMG2cj+Q/1Kv1W20+P9EVTfWe2T7MVheoqZXfUHFMghWoSxqBw6dFBvjcoY1DgI8363CQfRuZ9rm455XWROcHnGZbjIxpIT0U0ev9CPhU6JLCY1RlM5CSzgbiax8HC7RnuUrGxgMIFDETebM/+xLpQyA1quzKmPQsVywAht+JRjoZRWXyC6kVDFrF9KU5t1cy5bqKdIR0lCGcnQny060GDkCWE7GyAzenmbKVKljn9opOydXV055FjsQ==}
 services:
 - client_config: {enable_v2: true}
   server_config: {}
   source: /runtime/services/tables.yml
-- client_config: {allow_signup: false}
+- client_config: {allow_signup: false, use_email: true}
   server_config: {user_table: users}
   source: /runtime/services/anvil/users.yml
 - {source: /runtime/services/anvil/tests.yml}
+- {source: /runtime/services/anvil/secrets.yml}
 startup: {module: Form1, type: form}
 uplink_visible: true

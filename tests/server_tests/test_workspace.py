@@ -1,61 +1,55 @@
+"""Workspace authentication and adapter regression tests."""
 import pytest
+import anvil.server
+import anvil.users
+from anvil.tables import app_tables
 from SLPHA___D365___Reports import ReportService as service
 
 @pytest.fixture
-def finance(monkeypatch):
-    user = {'enabled': True, 'can_sync_finance': True, 'can_view_finance_exports': True, 'finance_admin': False}
-    monkeypatch.setattr(service.anvil.users, 'get_user', lambda: user)
-    return user
+def user():
+    row = app_tables.users.add_row(email='workspace-test@example.test', enabled=True, can_view_finance_exports=True, can_sync_finance=False, finance_admin=False, can_admin_finance_sync=False)
+    anvil.users.force_login(row)
+    yield row
+    anvil.users.logout()
+    row.delete()
 
-def test_anonymous_cannot_read_or_refresh(monkeypatch):
-    monkeypatch.setattr(service.anvil.users, 'get_user', lambda: None)
-    assert service.fw_report('metadata')['state'] == 'permission_denied'
-    assert service.fw_refresh('request')['state'] == 'permission_denied'
 
-def test_permissions_are_independent(finance):
-    finance['can_sync_finance'] = False
-    assert service.fw_refresh()['state'] == 'permission_denied'
-    assert service.fw_report('metadata')['state'] == 'not_connected'
-    assert service.fw_report('admin')['state'] == 'permission_denied'
+def test_real_session_and_logout(user):
+    result = service.fw_session()
+    assert result['state'] == 'ready'
+    assert result['email'] == 'workspace-test@example.test'
+    assert result['can_view'] is True
+    assert result['can_sync'] is False
+    assert result['can_admin_sync'] is False
+    anvil.users.logout()
+    with pytest.raises(anvil.server.PermissionDenied):
+        service.fw_report('metadata')
+    with pytest.raises(anvil.server.PermissionDenied):
+        service.fw_refresh()
 
-def test_duplicate_refresh_joins_without_enqueuing(finance, monkeypatch):
-    calls = []
-    def call(name, *args):
-        calls.append(name)
-        return {'active': {'job_id': 'existing', 'status': 'verifying'}, 'can_start': True}
-    monkeypatch.setattr(service.anvil.server, 'call', call)
-    result = service.fw_refresh('request')
-    assert result['created'] is False
-    assert result['job']['status'] == 'verifying'
-    assert calls == ['bc_refresh_status']
 
-def test_offline_queue_is_allowed(finance, monkeypatch):
-    def call(name, *args):
-        if name == 'bc_refresh_status':
-            return {'active': None, 'can_start': True, 'worker_online': False}
-        assert args == ('finance',)
-        return {'created': True, 'job': {'job_id': 'queued', 'status': 'queued', 'lease_token': 'private'}}
-    monkeypatch.setattr(service.anvil.server, 'call', call)
-    result = service.fw_refresh('request')
-    assert result['created'] is True
-    assert 'lease_token' not in result['job']
+def test_no_flags_cannot_access_finance(user):
+    user['can_view_finance_exports'] = False
+    with pytest.raises(anvil.server.PermissionDenied):
+        service.fw_session()
+    for action in ('metadata', 'dashboard', 'artifact_download'):
+        with pytest.raises(anvil.server.PermissionDenied):
+            service.fw_report(action)
 
-def test_verification_and_previous_success_survive_failure(finance, monkeypatch):
-    status = {'active': {'status': 'verifying', 'bytes_uploaded': 100, 'bytes_total': 100}, 'latest': {'job_id': 'good', 'status': 'completed'}, 'recent': {'status': 'failed', 'error': 'File validation failed'}, 'worker_online': True, 'can_start': True}
-    monkeypatch.setattr(service.anvil.server, 'call', lambda *args: status)
-    result = service.fw_refresh()
-    assert result['active']['status'] == 'verifying'
-    assert result['latest']['job_id'] == 'good'
-    assert result['recent']['status'] == 'failed'
 
-@pytest.mark.parametrize('action', ['dashboard', 'report', 'ask', 'artifact_download'])
-def test_missing_services_are_explicit(finance, action):
-    assert service.fw_report(action, {'report': 'pl'})['state'] == 'not_connected'
+def test_disabled_user_is_denied(user):
+    user['enabled'] = False
+    with pytest.raises(anvil.server.PermissionDenied):
+        service.fw_session()
+    with pytest.raises(anvil.server.PermissionDenied):
+        service.fw_report('metadata')
 
-def test_bounded_queries(finance):
-    assert service.fw_report('report', {'report': 'pl'}, page=-1)['state'] == 'validation_failed'
-    assert service.fw_report('report', {'report': 'pl'}, search='x'*201)['state'] == 'validation_failed'
 
-def test_unauthorized_artifact_access(monkeypatch):
-    monkeypatch.setattr(service.anvil.users, 'get_user', lambda: None)
-    assert service.fw_report('artifact_download', artifact_id='another-user')['state'] == 'permission_denied'
+def test_sync_permission_includes_view(user):
+    user.update(can_sync_finance=True, can_view_finance_exports=False)
+    assert service.fw_session()['can_view'] is True
+
+
+def test_bounded_queries(user):
+    assert service.fw_report('report', {'report': 'movements'}, page=-1)['state'] == 'validation_failed'
+    assert service.fw_report('report', {'report': 'movements'}, search='x' * 201)['state'] == 'validation_failed'

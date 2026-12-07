@@ -1,43 +1,106 @@
-# Finance Workspace setup
+# Business Central finance sync handover
 
-The app opens Form1 from the Anvil Run button. The workspace uses the SLPHA identity already present in app metadata. Company, currency and fiscal period selectors are populated exclusively by reporting metadata.
+The existing SLPHA workspace and native Users login remain the app entry point. Open **Data refresh** for Refresh and History. **Administration** opens worker diagnostics and cancellation for authorized administrators. The **General ledger movements** report reads the reconciled reporting snapshot. **Load latest snapshot** updates the workspace to the latest successful publication.
 
-## Current integration status
+## One-time setup
 
-The supplied checkout contained no Business_Central_Anvil_Uplink_Sync.zip, SETUP.md, bc_cloud_sync.py, synchronization Server Modules or reporting APIs. The Windows downloader could not be inspected. Supply that ZIP before connecting the synchronization backend. The workspace does not change or replace the downloader, upload protocol, refresh jobs or financial ingestion process.
+1. In Anvil App Secrets, set `bc_sync_worker_token` to the **existing Windows worker's shared token**, at least 32 characters. A blank placeholder has been created. Keep the value out of source, chat, logs and browser code.
+2. Enable Client Uplink for the target deployment. Use that deployment's Client Uplink key on the existing worker. Keep its existing source `BC_PRODUCTION`, finance profile and 3-month window.
+3. Create approved accounts through Users. Set `enabled` and the required permission flags. Signup and direct Users table writes are disabled. No accounts or grants were created in the owner's database.
+4. Sign in with `can_sync_finance` and select **Data refresh → Initialize sync**. This idempotent operation appears while the state row is missing.
+5. The app manifest now contains the hourly `bc_scheduled_refresh` entry at minute 0 in UTC. Confirm the entry and its activation for the intended deployment in **Scheduled Tasks**. It has zero arguments and requires no browser. Do not configure a second schedule for the same purpose.
+6. Publish the intended app version through the Anvil Editor and run the real-worker acceptance checklist below. This implementation was exercised in the agent's temporary environment, with simulated exports and real Data Tables/background tasks.
 
-The refresh adapter invokes bc_refresh_status and bc_request_refresh('finance') on the server. Missing endpoints produce a connection state. Existing endpoints must continue enforcing their own permissions and atomic duplicate-job protection, including concurrent requests. The adapter removes fields outside the documented job summary. Retain synchronization tables with client access disabled.
+## Permissions
 
-## Accounts
+| Flag | Access |
+| --- | --- |
+| `can_view_finance_exports` | Refresh status, sanitized history/detail and loaded finance reporting |
+| `can_sync_finance` | All viewing above, initialization and refresh requests |
+| `can_admin_finance_sync` | Worker diagnostics and active-job cancellation |
 
-Users Service is enabled with signup disabled. Create accounts through the Users service and set enabled and the relevant permissions. can_view_finance_exports permits workspace reporting. can_sync_finance permits refresh status and queueing. The new finance_admin flag additionally permits administration. Permissions default to denied. Set flags only for approved users.
+Flags default to false/null and require an explicit true value. All accounts must be enabled. An administrator who also needs status/history/reporting needs the view or sync flag. A diagnostics-only administrator can use the Administration page. These flags grant access to all companies under the configured source. Additional company/department restrictions require a server-side scope policy before narrower accounts are provisioned.
 
-## ReportService provider contracts
+Every browser-callable function is declared with `require_user=True`. `fw_session` returns only the signed-in user's email and navigation permissions and rejects accounts with no finance flags. The signed-out sign-in screen uses the Users service without calling finance endpoints. Each operation checks permissions server-side. Users cannot edit their own permission columns.
 
-Register reviewed Python functions in server ReportService.PROVIDERS, keyed by operation. Providers receive user, filters, page, page_size, search, sort, question and artifact_id. Page size is fixed at 25. Each provider must independently enforce company and department restrictions before querying, validate all requested metadata IDs and snapshot membership, use bounded queries, and authorize artifact ownership on every status and download request. Never return unrestricted Data Table rows or private worker fields. Registration is server code only.
+## Data Tables
 
-Every response includes state, one of ready, not_connected, insufficient_history, validation_failed or permission_denied, and a user-facing message where appropriate. Unexpected errors propagate. No provider is registered by default.
+All tables below have **Forms access No access** and server access Full. Exact column definitions are in `anvil_table_schema.csv`. Existing Users columns are preserved.
 
-- metadata returns companies, periods and currencies as lists of objects with id and name, plus snapshot, cutoff and uploaded_at. Return only permitted choices. Fiscal periods must come from the approved calendar.
-- dashboard returns metrics as name, value and detail objects with server-formatted amounts, charts as Plotly trace arrays keyed by trend, budget, departments and ageing, and snapshot, cutoff and uploaded_at. All cards and traces must share the returned snapshot. Missing individual measures must be an em dash with a reason. Commentary must contain evidence references when available.
-- report and drilldown return rows with id, name, actual, comparison and variance, plus has_more. Rows are paginated before return. Report IDs are pl, balance_sheet, trial_balance, expenditure, cash, receivables and payables. commitments, inventory and fixed_assets remain unavailable until supported. account identifies the drill-down parent. Include transaction or document IDs in leaf names. Honor comparison, department, project, search and sort. Sort choices are name and amount_desc.
-- ask calls the authorized server-side AI integration. Return answer containing applied filters, snapshot, cutoff, supporting figures and evidence, plus an optional report ID for navigation. Return clarification text when the request is ambiguous. Identify observations, possible explanations and forecasts explicitly. Keep prompts containing raw data and model credentials server-side.
-- artifact_templates returns templates with id, name and formats. Only expose implemented templates and formats.
-- artifact_start validates template, format and filter scope, starts a real asynchronous task, and returns artifact_id and status queued. Suggested templates are monthly management pack, budget variance review, collections report and board briefing.
-- artifact_status returns queued, running, completed or failed. Check the requesting user's ownership and current permissions every time.
-- artifact_download reauthorizes ownership and returns a protected Anvil Media object as media only after completion. Do not return public storage URLs. A completed artifact can be opened through the download link using the browser's supported preview for its real format.
-- admin returns a bounded, sanitized summary of source information, coverage and refresh history. A dedicated history provider can be added when the actual synchronization schema is available. The status endpoint alone cannot establish the most recent historical failure.
+| Table | Columns |
+| --- | --- |
+| `users` | Added `can_admin_finance_sync` (bool). Existing login and permission columns retained |
+| `bc_sync_state` | `source_id`, `active_job_id`, `latest_job_id`, `last_job_id`, `worker_id`, `worker_seen_at`, `last_schedule_slot` |
+| `bc_sync_jobs` | `job_id`, `source_id`, `profile`, `refresh_months`, `trigger`, `requested_by` (Users link), `status`, `requested_at`, `started_at`, `finished_at`, `heartbeat_at`, `worker_id`, `lease_token`, `step`, `manifest`, `manifest_sha256`, `files_total`, `files_verified`, `bytes_total`, `bytes_uploaded`, `verify_task_id`, `verify_dispatch_at`, `verify_owner`, `report_index`, `error` |
+| `bc_sync_files` | `job_id`, `file_key`, `path`, `size`, `sha256`, `chunks`, `verified`, `reconciled`, `partition_id`, `row_count`, `totals` |
+| `bc_sync_chunks` | `job_id`, `file_key`, `chunk_index`, `sha256`, `size`, `data` (Media, server-only) |
+| `bc_finance_rows` | `partition_id`, `row_key`, `business_date`, `payload` |
 
-No raw export ingestion or financial calculations are implemented in this UI adapter. bc_latest_export is not a report database. Before registering financial providers, apply manifest replacement/update operations atomically, preserve the last valid snapshot on failure, and use Decimal or SQL DECIMAL with approved mappings, sign and variance conventions, currency treatment, closing dates and deduplication across dimensions. Require opening balances and sufficient history for balance sheet and historical ageing. Never infer missing balances as zero.
+Money remains exact text inside `payload` and `totals` simple objects. Counts and byte sizes use Number columns. Server-side aggregation uses `Decimal` with precision 100 and bounded finite inputs. All server timestamps are timezone-aware UTC. Business dates remain calendar strings.
 
-A changed selector invalidates the current snapshot. Providers must resolve a matching immutable snapshot for the new filters and reject inconsistent requests. Add provider-specific tests with real financial fixtures before integration.
+## Browser-callable API
 
-## Scheduling
+Every job response uses the explicit public allow-list of job ID, profile, status, trigger, timestamps, step, file counts, byte counts and sanitized error. No job response includes worker ID, leases, task IDs, manifest hashes, rows or Media. Worker ID appears only in the administrator diagnostics response.
 
-Schedule configuration remains unverified. Confirm bc_scheduled_refresh in Anvil Scheduled Tasks against the existing backend. Expected cadence is hourly in UTC. The UI Timer polls status every five seconds while the refresh or artifact view is active.
+| Callable | Permission | Return |
+| --- | --- | --- |
+| `bc_initialize_sync()` | Sync | Initialization message string |
+| `bc_request_refresh(profile='finance')` | Sync | `{created, job}` |
+| `bc_refresh_status()` | View or sync | `{active, latest, recent, worker_online, worker_seen_at, can_start, can_admin, can_initialize, initialized}` |
+| `bc_job_history(limit=25, status=None, page=0)` | View or sync | Newest-first list of up to 100 public jobs, with `refresh_months`, requester email and `duration_seconds` |
+| `bc_job_detail(job_id)` | View or sync | Public job plus sanitized `manifest` summary and `files` with company, dataset, partition, range, rows, operation, exact totals, bytes, verified and reconciled |
+| `bc_latest_export()` | View or sync | Latest sanitized job detail or `None` |
+| `bc_admin_cancel_active(reason)` | Sync admin | Failed public job or `None` if idle |
+| `bc_admin_worker_status()` | Sync admin | Worker ID, last seen, age, online flag, active heartbeat/step, last schedule slot |
+| `fw_session()` | Any finance flag | Email, capability flags and state |
+| `fw_refresh(action='status')` | View/sync for status, sync for request | Compatibility wrapper returning `{state: 'ready', ...status_or_request}` |
+| `fw_report(action, filters=None, page=0, search='', sort='name', question='', artifact_id=None)` | View or sync, sync admin for admin action | Metadata, dashboard or paginated report result with state and reporting context. Missing AI/artifact integrations return `not_connected` |
 
-## Verification
+`published_file_chunks(job_id, path)` is a trusted server helper, never a callable. There is no browser raw-file download endpoint. `bc_latest_export` deliberately returns sanitized metadata instead of raw manifest internals.
 
-Server tests cover anonymous and denied access, independent permissions, sequential duplicate joining, offline queueing, field sanitization, verification at 100 percent upload, preservation of previous success in status after failure, bounded input and missing reporting/artifact services. These tests substitute the documented sync interface. They do not establish behavior of the missing Windows worker, actual concurrent enqueueing or financial retention in the backend.
+## Worker interface
 
-Run the app in the Anvil Editor and check navigation and keyboard focus, sidebar collapse, tablet/mobile widths, login cancellation, unavailable metadata, blank questions, denied refresh, offline queue acknowledgement, active refresh disabled state and verification progress. Once providers exist, test real filters, drill-down, pagination, report consistency, artifact generation and cross-user artifact access end to end.
+All seven required names and positional orders are implemented. The contract remains `BC_PRODUCTION`, profiles core/finance/extended, refresh_months 3, 32-character lowercase hexadecimal job IDs and leases, 2 MiB chunks and `file_key = sha256(path)`. Heartbeat and finish return the job status string. Begin-upload returns `{status, chunk_bytes, files}` with path, file_key, bytes, sha256 and chunks for every file.
+
+Every worker call requires a Client Uplink caller and a constant-time match against the App Secret. Current Anvil documentation confirms `anvil.server.context.remote_caller.type == 'client_uplink'`. Browser, HTTP, Server Uplink, server-module and background-task callers are rejected by the worker API. Server ingestion helpers are separate trusted functions.
+
+A resumed poll returns the same lease to the owning worker. Another worker cannot take over. Repeated chunks with identical contents do not increase byte counts. Permanent manifest/chunk faults mark the job failed, allowing the worker to stop. Incomplete finish remains retryable. Verification dispatch uses a transactional reservation and task ID, and never launches a background task inside a transaction. A crashed dispatch can be retried after 60 seconds. Old verification owners cannot fail a replacement verifier.
+
+Worker interface compatibility was checked against the supplied Python module and the latest brief. The implementation is extended internally for ingestion, retry reservations and sanitized browser metadata. It is not a byte-for-byte copy of the supplied module.
+
+## Ingestion and reporting
+
+Compressed files are streamed from immutable chunks, checking each chunk and whole-file SHA-256 and size. Rows are staged in batches. File record counts and exact control totals are reconciled both while reading and against stored staged rows. The reporting index is published in the same transaction that marks the job completed and updates latest_job_id. Cancellation, checksum/reconciliation failures and older exports preserve the old snapshot.
+
+- `replace_dataset` switches the entire company/dataset to its staged partition.
+- `replace_range` replaces a complete calendar month. Empty files replace that month with an empty partition. Other loaded months remain referenced.
+- `upsert_changes` is explicitly rejected. Cloud jobs currently do not emit it.
+- Export completion time must advance. Repeated or older completion timestamps cannot replace a newer snapshot.
+- Record scope and key fields are validated. Duplicate keys across retained and refreshed partitions fail validation instead of being counted twice.
+- Rows from different companies are never joined. Global dimension filters use dimension 1 for department and dimension 2 for project, which must match the owner's BC configuration.
+- Pinned snapshots remain immutable for consistent dashboard, report and drill-down reads. Use Load latest snapshot after a refresh to move to the newest publication.
+
+The connected finance view provides loaded-month debit, credit and net movements by GL account, with transaction/document drill-down, search, sorting, paging and global-dimension filters. It excludes BC closing-date entries. Currency comes from `general_ledger_setup.LCY_Code`. Metadata also includes the exported accounting-period starts. Month selectors are explicitly labelled as loaded calendar months, because a fiscal-period mapping has not been approved.
+
+Revenue/profit classification, complete balance sheets, cashbook opening balances, historical ageing, forecasts, AI and report-pack generation require additional approved inputs or service integrations. Those views retain explicit unavailable/insufficient-history states. Three months of movements do not establish opening balances. Read-committed exports have no cross-query snapshot, so BC reports remain authoritative for formal reconciliation.
+
+Operational limits are 128 files, 2 GiB compressed per file, 10 GiB per batch, 4 MiB manifests, 250,000 rows and 512 MiB decompressed per file, 4 MiB per JSON line and 100,000 rows per interactive report scope. Limits fail closed with the last successful snapshot retained. Immutable snapshots and abandoned staging rows are retained. Define an owner-approved retention policy before sustained production operation on a storage-limited plan.
+
+## Verification and remaining acceptance checks
+
+The server suite uses real temporary Data Tables, uploaded gzip/JSONL fixtures and actual verification Background Tasks. Worker transport authentication is substituted only in ingestion fixtures and is tested separately for caller types and shared-secret matches. Tests cover resumable uploads, duplicate chunks, empty/replaced ranges, retained months, master replacements, exact totals, tampering, older batches, sanitized responses, no-flag/disabled users, offline queueing, lease ownership, cancellation, GL filters/drill-down/pagination/closing dates, and independent scheduled requests alongside button requests.
+
+The published deployment and Windows worker have not been exercised from this environment. After the one-time setup, perform these checks there.
+
+1. Click Refresh twice and invoke the scheduled task. Active requests share one job.
+2. Watch running, uploading, verifying and completed. Compare files, row counts and exact totals with the source manifest.
+3. Refresh the overlapping months again and compare GL totals. They must remain unchanged when source rows are unchanged.
+4. Cancel during export. Check the Windows log for stopped work within about 30 seconds and confirm the previous published snapshot remains selected.
+5. Stop the worker, wait beyond 120 seconds, queue a refresh, then restart it. The UI should show offline, queued, then running.
+6. Call every worker function from a browser console. Every call must be denied. A user with no flags must be denied finance data and operations.
+7. Inspect browser responses for absence of lease tokens, secrets, task IDs, raw payloads, table rows and Media. Worker ID is limited to administrator diagnostics.
+8. Check keyboard focus, login cancellation, view-only versus sync/admin navigation, small-screen table scrolling and timer shutdown when navigating away.
+
+Static validation is separate from runtime and browser verification. The Anvil environment has no browser automation facility. Form interaction and published-worker checks remain manual.
+
+Final verification result: whole-app validation passed for 33 supported files with no warnings. The server suite passed 26 tests. Browser interaction and the published Windows-worker acceptance checks remain unverified.

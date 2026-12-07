@@ -2,12 +2,16 @@ from ._anvil_designer import Form1Template
 from anvil import *
 import anvil.server
 import anvil.users
+from .. import SyncUI
+from ..SyncPanel import SyncPanel
 
-REPORTS = [('Profit and loss', 'pl'), ('Balance sheet', 'balance_sheet'), ('Trial balance', 'trial_balance'), ('Department / project expenditure', 'expenditure'), ('Cash and bank book', 'cash'), ('Receivables and collections', 'receivables'), ('Payables and payment planning', 'payables'), ('Purchase commitments', 'commitments'), ('Inventory valuation', 'inventory'), ('Fixed assets', 'fixed_assets')]
+REPORTS = [('General ledger movements', 'movements'), ('Profit and loss', 'pl'), ('Balance sheet', 'balance_sheet'), ('Trial balance', 'trial_balance'), ('Department / project expenditure', 'expenditure'), ('Cash and bank book', 'cash'), ('Receivables and collections', 'receivables'), ('Payables and payment planning', 'payables'), ('Purchase commitments', 'commitments'), ('Inventory valuation', 'inventory'), ('Fixed assets', 'fixed_assets')]
 
 class Form1(Form1Template):
     def __init__(self, **properties):
         super().__init__(**properties)
+        self.session = {'state': 'signed_out'}
+        self.workspace_panel.visible = False
         self.view = 'overview'
         self.page = 0
         self.account = None
@@ -18,7 +22,7 @@ class Form1(Form1Template):
         for key in ('overview', 'reports', 'ask', 'packs', 'refresh', 'admin'):
             getattr(self, 'nav_' + key).set_event_handler('click', self.navigate(key))
         self.report_type.items = REPORTS
-        self.report_type.selected_value = 'pl'
+        self.report_type.selected_value = 'movements'
         self.comparison.items = [('Prior year', 'prior_year'), ('Budget', 'budget'), ('Prior period', 'prior_period'), ('Year to date', 'ytd')]
         self.comparison.selected_value = 'prior_year'
         self.sort.items = [('Account name ↑', 'name'), ('Amount ↓', 'amount_desc')]
@@ -29,8 +33,36 @@ class Form1(Form1Template):
             getattr(self, name).set_event_handler('change', self.context_changed)
         self.set_event_handler('hide', self.hidden)
         self.set_event_handler('show', self.shown)
-        self.load_metadata()
-        self.show_view('overview')
+        self.sync_panel = None
+        self.load_session()
+
+    def load_session(self):
+        self.poll.interval = 0
+        if anvil.users.get_user() is None:
+            self.session = {'state': 'signed_out', 'message': 'Sign in with your approved finance account.'}
+        else:
+            self.session = SyncUI.call('fw_session') or {'state': 'signed_out', 'message': "You don't have access to the workspace, or your session could not be verified. Contact your administrator."}
+        ready = self.session['state'] == 'ready'
+        self.workspace_panel.visible = ready
+        self.login_screen.visible = not ready
+        self.login_message.text = self.session.get('message', '')
+        self.gate_sign_out.visible = anvil.users.get_user() is not None
+        self.sign_in.visible = self.session['state'] == 'signed_out'
+        if not ready:
+            return
+        self.signed_in_email.text = self.session['email']
+        self.login.text = 'Sign out'
+        for name in ('overview', 'reports', 'ask', 'packs'):
+            getattr(self, 'nav_' + name).visible = self.session['can_view']
+        self.nav_refresh.visible = bool(self.session['can_view'])
+        self.nav_admin.visible = bool(self.session['is_admin'] or self.session.get('can_admin_sync'))
+        if self.session['can_view']:
+            self.load_metadata()
+            self.show_view('overview')
+        elif self.session['can_sync']:
+            self.show_view('refresh')
+        else:
+            self.show_view('admin')
 
     def navigate(self, key):
         def handler(**event_args):
@@ -41,18 +73,28 @@ class Form1(Form1Template):
         return {'company': self.company.selected_value, 'period': self.period.selected_value, 'currency': self.currency.selected_value, 'snapshot': self.snapshot, 'report': self.report_type.selected_value, 'account': self.account, 'department': self.department.text, 'project': self.project.text, 'comparison': self.comparison.selected_value}
 
     def service(self, action, **kwargs):
-        return anvil.server.call('fw_report', action, self.filters(), **kwargs)
+        return SyncUI.call('fw_report', action, self.filters(), **kwargs) or {'state':'not_connected','message':'Service unavailable. Check your connection and access.'}
 
     def show_view(self, key):
+        if self.session['state'] != 'ready':
+            return
+        permission = 'is_admin' if key == 'admin' else 'can_view'
+        if not (self.session.get(permission) or (key == 'admin' and self.session.get('can_admin_sync'))):
+            return
+        if self.sync_panel:
+            self.sync_panel.stop()
         self.view = key
         for name in ('overview', 'reports', 'ask', 'packs', 'refresh', 'admin'):
             getattr(self, name + '_section').visible = name == key
         self.title.text = {'overview':'Executive overview','reports':'Financial reports','ask':'Ask Finance','packs':'Report packs','refresh':'Data refresh','admin':'Administration'}[key]
-        self.poll.interval = 5 if key in ('refresh', 'packs') else 0
+        self.poll.interval = 5 if key == 'packs' else 0
         if key == 'overview':
             self.load_dashboard()
         elif key == 'refresh':
-            self.refresh_status()
+            if self.sync_panel is None:
+                self.sync_panel = SyncPanel()
+                self.sync_host.add_component(self.sync_panel)
+            self.sync_panel.resume()
         elif key == 'reports':
             self.load_report()
         elif key == 'packs':
@@ -62,15 +104,18 @@ class Form1(Form1Template):
             self.pack_changed()
             self.notice.text = result.get('message', 'Select an available template.')
         elif key == 'admin':
-            result = self.service('admin')
-            self.admin_info.text = result.get('message', '') + '\n' + result.get('summary', '')
+            from ..SyncAdmin import SyncAdmin
+            self.admin_host.clear()
+            self.admin_host.add_component(SyncAdmin())
 
     def load_metadata(self):
         result = self.service('metadata')
         self.notice.text = result.get('message', '')
         if result['state'] == 'ready':
             for name, field in [('company','companies'), ('period','periods'), ('currency','currencies')]:
-                getattr(self, name).items = [(x['name'], x['id']) for x in result[field]]
+                control = getattr(self, name)
+                control.items = [(x['name'], x['id']) for x in result[field]]
+                control.selected_value = result[field][0]['id'] if result[field] else None
             self.snapshot = result.get('snapshot')
             self.cutoff = result.get('cutoff', 'Unavailable')
             self.uploaded = result.get('uploaded_at', 'Unavailable')
@@ -82,7 +127,7 @@ class Form1(Form1Template):
     def context_changed(self, **event_args):
         self.page = 0
         self.account = None
-        self.snapshot = None
+        # Keep the immutable snapshot from metadata across filter changes.
         self.update_context()
         self.show_view(self.view)
 
@@ -137,11 +182,36 @@ class Form1(Form1Template):
         self.page = 0
         self.load_report()
 
-    @handle('login', 'click')
-    def login_click(self, **event_args):
-        anvil.users.login_with_form()
+    @handle('load_latest', 'click')
+    def load_latest_click(self, **event_args):
         self.load_metadata()
         self.show_view(self.view)
+
+    @handle('sign_in', 'click')
+    def sign_in_click(self, **event_args):
+        self.sign_in.enabled = False
+        try:
+            user = anvil.users.login_with_form(
+                show_signup_option=False,
+                remember_by_default=False,
+                allow_cancel=True,
+            )
+            if user is not None:
+                self.load_session()
+            else:
+                self.login_message.text = 'Sign-in cancelled. Select Sign in to try again.'
+        finally:
+            self.sign_in.enabled = True
+
+    @handle('login', 'click')
+    @handle('gate_sign_out', 'click')
+    def sign_out_click(self, **event_args):
+        self.poll.interval = 0
+        self.workspace_panel.visible = False
+        if self.sync_panel:
+            self.sync_panel.stop()
+        anvil.users.logout(invalidate_client_objects=True)
+        open_form('Form1')
 
     @handle('menu', 'click')
     def menu_click(self, **event_args):
@@ -186,44 +256,14 @@ class Form1(Form1Template):
     def generate_click(self, **event_args):
         filters = self.filters()
         filters.update(template=self.pack_template.selected_value, format=self.pack_format.selected_value)
-        result = anvil.server.call('fw_report', 'artifact_start', filters)
+        result = SyncUI.call('fw_report', 'artifact_start', filters) or {'state':'not_connected','message':'Artifact service unavailable.'}
         self.artifact_id = result.get('artifact_id')
         self.artifact_status.text = result.get('message', result.get('status', ''))
         self.generate.enabled = not bool(self.artifact_id)
 
-    def refresh_status(self):
-        result = anvil.server.call('fw_refresh')
-        ready = result['state'] == 'ready'
-        self.refresh_button.enabled = ready and result.get('can_start', False) and not result.get('active') and not self.busy
-        if not ready:
-            self.worker.text = result['message']
-            return
-        self.worker.text = '{} · Last seen {}'.format('Worker online' if result['worker_online'] else 'Worker offline. Authorized requests will wait in the queue.', result['worker_seen_at'] or 'unknown')
-        job = result.get('active') or result.get('recent')
-        if job:
-            self.progress.text = '{} · {}\nUploaded {} / {} bytes · Verified {} / {} files\n{}'.format(job['status'], job['step'] or '', job['bytes_uploaded'], job['bytes_total'], job['files_verified'], job['files_total'], job['error'] or '')
-        latest = result.get('latest')
-        self.last_success.text = 'Last successful upload {}'.format(latest['finished_at'] if latest else 'unavailable')
-        recent = result.get('recent')
-        self.last_failure.text = 'Most recent job failed · {}'.format(recent['error']) if recent and recent['status'] == 'failed' else 'Earlier failure history requires the administrator history service.'
-
-    @handle('refresh_button', 'click')
-    def refresh_click(self, **event_args):
-        self.busy = True
-        self.refresh_button.enabled = False
-        self.ack.text = 'Submitting refresh request…'
-        try:
-            result = anvil.server.call('fw_refresh', 'request')
-            self.ack.text = ('Refresh queued.' if result.get('created') else 'Joined the active refresh.') if result['state'] == 'ready' else result['message']
-        finally:
-            self.busy = False
-        self.refresh_status()
-
     @handle('poll', 'tick')
     def poll_tick(self, **event_args):
-        if self.view == 'refresh' and not self.busy:
-            self.refresh_status()
-        elif self.view == 'packs' and self.artifact_id:
+        if self.view == 'packs' and self.artifact_id:
             result = self.service('artifact_status', artifact_id=self.artifact_id)
             self.artifact_status.text = result.get('message', result.get('status', ''))
             if result.get('status') == 'completed':
@@ -236,6 +276,10 @@ class Form1(Form1Template):
 
     def hidden(self, **event_args):
         self.poll.interval = 0
+        if self.sync_panel:
+            self.sync_panel.stop()
 
     def shown(self, **event_args):
-        self.poll.interval = 5 if self.view in ('refresh', 'packs') else 0
+        if self.sync_panel and self.view == 'refresh':
+            self.sync_panel.resume()
+        self.poll.interval = 5 if self.session['state'] == 'ready' and self.view == 'packs' else 0
