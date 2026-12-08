@@ -1,3 +1,5 @@
 openpyxl
 python-pptx
 anthropic
+msal
+requests

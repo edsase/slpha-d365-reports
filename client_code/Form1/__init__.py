@@ -5,6 +5,7 @@ import anvil.server
 import anvil.users
 from .. import SyncUI
 from ..SyncPanel import SyncPanel
+from ..PowerBIReport import PowerBIReport
 
 AI_PRESETS = [('Executive summary', 'summary'), ('Explain the main variances', 'variance'), ('Key risks and decisions for EXCO', 'risks'),
               ('Cash and working capital', 'cash'), ('Triage the data checks', 'checks'), ('Ask my own question', 'custom')]
@@ -12,8 +13,8 @@ MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'Augus
 REPORTS = [('Income statement', 'income_statement'), ('Balance sheet', 'balance_sheet'), ('Cash flow and bank balances', 'cash_flow'),
            ('Revenue analysis', 'revenue'), ('Expenditure analysis', 'expenditure'), ('Staff cost analysis', 'staff'),
            ('Working capital', 'working_capital'), ('Fixed assets', 'fixed_assets'), ('Exchange gains and losses', 'fx')]
-VIEWS = ('exco', 'reports', 'checks', 'ai', 'downloads', 'mappings', 'refresh', 'admin')
-TITLES = {'exco': 'EXCO summary', 'reports': 'Director reports', 'checks': 'Data checks', 'ai': 'AI analysis', 'downloads': 'Downloads',
+VIEWS = ('exco', 'reports', 'powerbi', 'checks', 'ai', 'downloads', 'mappings', 'refresh', 'admin')
+TITLES = {'exco': 'EXCO summary', 'reports': 'Director reports', 'powerbi': 'Power BI dashboard', 'checks': 'Data checks', 'ai': 'AI analysis', 'downloads': 'Downloads',
           'mappings': 'Mappings', 'refresh': 'Data refresh', 'admin': 'Administration'}
 
 
@@ -28,6 +29,7 @@ class Form1(Form1Template):
         self.groups = []
         self.ai_history = []
         self.ai_task = None
+        self.powerbi_panel = None
         self.ai_preset.items = AI_PRESETS
         self.ai_preset.selected_value = 'summary'
         for key in VIEWS:
@@ -54,7 +56,7 @@ class Form1(Form1Template):
         if not ready:
             return
         self.signed_in_email.text = self.session['email']
-        for key in ('exco', 'reports', 'checks', 'ai', 'downloads'):
+        for key in ('exco', 'reports', 'powerbi', 'checks', 'ai', 'downloads'):
             getattr(self, 'nav_' + key).visible = bool(self.session['can_view'])
         self.nav_mappings.visible = bool(self.session['can_sync'])
         self.nav_refresh.visible = bool(self.session['can_view'])
@@ -124,12 +126,20 @@ class Form1(Form1Template):
             return
         if self.sync_panel:
             self.sync_panel.stop()
+        if self.powerbi_panel:
+            self.powerbi_panel.stop()
         self.view = key
         for name in VIEWS:
             getattr(self, name + '_section').visible = name == key
         self.title.text = TITLES[key]
         has_data = getattr(self, 'ready', False)
         self.ai_poll.interval = 2 if key == 'ai' and self.ai_task else 0
+        if key == 'powerbi':
+            if self.powerbi_panel is None:
+                self.powerbi_panel = PowerBIReport()
+                self.powerbi_host.add_component(self.powerbi_panel)
+            self.powerbi_panel.resume()
+            return
         if key in ('exco', 'reports', 'checks', 'ai', 'downloads', 'mappings') and not has_data:
             return
         if key == 'exco':
@@ -312,10 +322,14 @@ class Form1(Form1Template):
 
     def hidden(self, **event_args):
         self.ai_poll.interval = 0
+        if self.powerbi_panel:
+            self.powerbi_panel.stop()
         if self.sync_panel:
             self.sync_panel.stop()
 
     def shown(self, **event_args):
+        if self.powerbi_panel and self.view == 'powerbi':
+            self.powerbi_panel.resume()
         self.ai_poll.interval = 2 if self.view == 'ai' and self.ai_task else 0
         if self.sync_panel and self.view == 'refresh':
             self.sync_panel.resume()

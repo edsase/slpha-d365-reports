@@ -454,3 +454,7 @@ button:focus-visible,a:focus-visible {outline:3px solid var(--blank-primary)!imp
 .point-row {display:grid; grid-template-columns:110px 1fr; gap:14px; padding:10px 0; border-bottom:1px solid var(--blank-border)}
 .check-row {display:grid; grid-template-columns:90px 1fr; gap:14px; padding:12px 16px; margin-bottom:8px; background:white; border:1px solid var(--blank-border); border-left:4px solid var(--blank-primary); border-radius:6px}
 .map-row {display:grid; grid-template-columns:110px 2fr 1.5fr 1.5fr; gap:14px; align-items:center; padding:8px 14px; background:white; border-bottom:1px solid var(--blank-border)}
+
+/* Power BI embed */
+.pbi-frame {width:100%; height:72vh; min-height:480px; background:white; border:1px solid var(--blank-border); border-radius:8px; overflow:hidden}
+.pbi-frame iframe {border:0}
