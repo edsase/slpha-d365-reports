@@ -296,11 +296,11 @@ secrets:
   pbi_client_id:
     type: secret
     value:
-      6YFMZ4MBBDX2E6SH: {? '' : CZXaSxE1YgdNXSrrl3pDNOv9WZewWYg1qUGLFM/IJgBt+sBVrtnxJXck+34LyPFivDCbaBKGM1UBJH2H5h5Ip3F5jlhcOKVb30QihgV1EH//4pEZXrI2wZeeWCcbnJ7SELuvBXVQtzeFceIyKqJDrWWuMOMjJNL7E6GuwRlrdwkySjTmtJ0M+xP9t+BGGX1YyyrG3cFhN8RNpO0PVsUBm0n0/2QVlg2i5+Bc+UScc0PliQ==}
+      6YFMZ4MBBDX2E6SH: {? '' : MQSl2lpBAsg25fZYI93MPx+JL93IY0Ltt+BprqK2IgIa+lkFSXCCTwviTt/fZa0nzjsoZuvj4EKi5HomraGDhF3i6wp5t4TkYh8+6tCmRwCdww6cbDv8hM2Y2w7AjfjtMUxm/XuZKzTUhwzcqJDp+4SLA6EbmapEMfmWndqSpFCF9q9PnjTmHGE/e7iHZ7g5dS1kJLtxEMxLh79JNqxsS6K87TbghLcv+X6jup9PtJiNcw==}
   pbi_client_secret:
     type: secret
     value:
-      6YFMZ4MBBDX2E6SH: {? '' : DcdTJWTmdGtyBQXZE+xeI57osJ+hG25EkLGaL/NGIxdipLCOb/fja9s6WHCiFLXqzaW9QUq6eDRxfE4SHLY3Qy1wCk89Zc0UysOjfaaNpuEXE5WLWTTK5yL04HLegpbg70hpJHOtFyWUMckC3R+17h+R46fmsvz7/g6CyJdJkDiRXyUdtgjx601BKNtXJPDxRKAuAY8hvR3TkMEZeo+iNJF5/NXUPQEVVTCvba4Ze7lJ0lwsicT8+f63}
+      6YFMZ4MBBDX2E6SH: {? '' : eINro4GWX9tYEyWJUaYVPEn7omy+cIqFTV18NR4guBDXY9cyUCJJm0ENuV11xYClgkkYSxqc5IWEDAcfSB4f+BFjjTlhOL2vtK4ElkhOCcH4N0996E0uGDbYRK/aCpTlciGMPHctvmOlMMXsLTiGNBXugDSahWxdUGpQiIXAtudpd9tRe/UV8FC8eAT+W2HwW13LkVeGVu/oRec3x8jp+wtQDMTHEb13yTmr6jKDkExOM49epkTeC4Wo}
   pbi_report_id:
     type: secret
     value:
