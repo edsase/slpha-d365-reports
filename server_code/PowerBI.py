@@ -1,25 +1,28 @@
 """Power BI embedded report for signed-in finance users.
 
-Embed logic (report lookup and embed token) comes from the Power BI Embedding dependency. Its own
-`get_embed_info` callable is deliberately not used: it takes any workspace and report id from the
-caller and uses Azure settings hard-coded in the dependency. This module authenticates the user,
-reads this app's own Azure settings from App Secrets, and returns only the one configured report.
+A service principal (Azure AD app) signs in to Azure, looks up the configured report in the Power BI
+REST API and asks for a short-lived embed token. The browser then embeds the report with the Power BI
+JavaScript client using only that token, so viewers need no Power BI licence.
 
 App Secrets (all required): pbi_tenant_id, pbi_client_id, pbi_client_secret, pbi_workspace_id,
-pbi_report_id. The Azure AD app is a service principal that is a member of the Power BI workspace.
-The dependency still reads a secret named client_secret when it loads; it is left blank so the
-dependency's public callable cannot authenticate to anything.
+pbi_report_id. The service principal must be a member of the workspace.
 """
 import datetime as dt
-import json
 
 import anvil.secrets
 import anvil.server
+import requests  # type: ignore
 
 from . import bc_cloud_sync as sync
 
 SETTINGS = ('pbi_tenant_id', 'pbi_client_id', 'pbi_client_secret', 'pbi_workspace_id', 'pbi_report_id')
 SCOPE = ['https://analysis.windows.net/powerbi/api/.default']
+API = 'https://api.powerbi.com/v1.0/myorg'
+TIMEOUT = 30
+
+
+class PowerBIError(Exception):
+    """An expected failure, such as Azure rejecting the credentials or Power BI denying access. The message is safe to show."""
 
 
 def settings():
@@ -34,27 +37,35 @@ def settings():
 
 
 def access_token(config):
-    """Azure AD token for the Power BI REST API, or raises PowerBIAuthError with Azure's reason."""
+    """Azure AD token for the Power BI REST API."""
     import msal  # type: ignore
     app = msal.ConfidentialClientApplication(config['pbi_client_id'], client_credential=config['pbi_client_secret'],
                                              authority='https://login.microsoftonline.com/' + config['pbi_tenant_id'])
     result = app.acquire_token_for_client(SCOPE)
     if 'access_token' not in result:
-        raise PowerBIAuthError(result.get('error_description') or result.get('error') or 'Azure did not return a token.')
+        raise PowerBIError('Azure rejected the Power BI service principal: %s' % str(result.get('error_description') or result.get('error') or 'no token returned')[:300])
     return result['access_token']
 
 
-class PowerBIAuthError(Exception):
-    pass
+def failure(action, response):
+    return PowerBIError('Power BI refused the request to %s: %s %s (request %s)' % (
+        action, response.status_code, str(response.text)[:200], response.headers.get('RequestId')))
 
 
-def embed_service(config):
-    from Power_BI_Embedding.pbiembedservice import PbiEmbedService  # type: ignore
+def get_report(config, headers):
+    response = requests.get('%s/groups/%s/reports/%s' % (API, config['pbi_workspace_id'], config['pbi_report_id']), headers=headers, timeout=TIMEOUT)
+    if response.status_code != 200:
+        raise failure('read the report', response)
+    return response.json()
 
-    class ConfiguredService(PbiEmbedService):
-        def get_request_header(self):
-            return {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + access_token(config)}
-    return ConfiguredService()
+
+def generate_embed_token(config, report, headers):
+    """Embed token for the one report, its dataset and its workspace."""
+    body = {'reports': [{'id': report['id']}], 'datasets': [{'id': report['datasetId']}], 'targetWorkspaces': [{'id': config['pbi_workspace_id']}]}
+    response = requests.post(API + '/GenerateToken', json=body, headers=headers, timeout=TIMEOUT)
+    if response.status_code != 200:
+        raise failure('create an embed token', response)
+    return response.json()
 
 
 def seconds_until(expiry):
@@ -65,6 +76,14 @@ def seconds_until(expiry):
     return max(0, int((when - dt.datetime.now(dt.timezone.utc)).total_seconds()))
 
 
+def embed_params(config):
+    headers = {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + access_token(config)}
+    report = get_report(config, headers)
+    token = generate_embed_token(config, report, headers)
+    return {'state': 'ready', 'report_id': report['id'], 'report_name': report['name'], 'embed_url': report['embedUrl'],
+            'access_token': token['token'], 'expires_in': seconds_until(token['expiration'])}
+
+
 @anvil.server.callable(require_user=True)
 def pbi_embed_info() -> dict:
     """Embed URL and a short-lived embed token for the configured report."""
@@ -73,14 +92,6 @@ def pbi_embed_info() -> dict:
     if config is None:
         return {'state': 'setup_required', 'message': 'The Power BI App Secrets (%s) are not all set yet. An administrator must fill them in under App Secrets in the Anvil editor.' % ', '.join(SETTINGS)}
     try:
-        raw = embed_service(config).get_embed_params_for_single_report(config['pbi_workspace_id'], config['pbi_report_id'])
-    except PowerBIAuthError as error:
-        return {'state': 'error', 'message': 'Azure rejected the Power BI service principal: %s' % str(error)[:300]}
-    try:
-        info = json.loads(raw)
-    except json.JSONDecodeError:
-        # The dependency returns Power BI's own error text as a plain string.
-        return {'state': 'error', 'message': str(raw)[:400]}
-    report = info['reportConfig'][0]
-    return {'state': 'ready', 'report_id': report['reportId'], 'report_name': report['reportName'], 'embed_url': report['embedUrl'],
-            'access_token': info['accessToken'], 'expires_in': seconds_until(info['tokenExpiry'])}
+        return embed_params(config)
+    except PowerBIError as error:
+        return {'state': 'error', 'message': str(error)}

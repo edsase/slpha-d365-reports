@@ -269,10 +269,7 @@ db_schema:
     indexes: []
     server: full
     title: Users
-dependencies:
-- dep_id: dep_e0it0u4kg26y5f
-  resolution_hints: {app_id: PIM3FL74MR27WJW5, name: Power BI Embedding, package_name: Power_BI_Embedding}
-  version: {branch: master}
+dependencies: []
 metadata: {description: Sierra Leone Ports and Harbours Authority D365 reports for Finance, logo_img: 'asset:slpha-logo.jpeg', title: SLPHA - D365 - Reports}
 name: SLPHA - D365 - Reports
 native_deps: {head_html: '<script src="https://cdn.jsdelivr.net/npm/powerbi-client@2.23.1/dist/powerbi.min.js"></script>'}
@@ -296,25 +293,26 @@ secrets:
     type: secret
     value:
       6YFMZ4MBBDX2E6SH: {? '' : ZacTuK2N3OIK2X+1pqjgoF1RKCUBUuEaXuMpN3vWhKZKCsGOXCXGj7KFoWi9D+E5SmMyfV+noBXCUY6vJnMjWono+x7GWDBURxfOHKrwD50B7ldxHJq/dm+NvxeBhOFxq0CIHKw4Yrvjxj6tSgaAWPzb89E4/NwlO1mSn3saIhFVpuIyx1hknqWWOboyJeK9hNJwEkV9qM0laKdM+ZtiR9Yzau9KmQr2fFtqQURK3i/CFmZQB6sLL+k6WWye0RXODC3TNTYWzSrJAv+L}
-  client_secret:
-    type: secret
-    value:
-      6YFMZ4MBBDX2E6SH: {all: qAiEXbfhoK/3vakllEaMrNOFMW0YNC0/v5EFeGzT6mu3UbB8yNLKaXroik+giHBQIys8KERTEMy8vLrcpcY04vOhEKvwFCBUGNSAyLg162L7rvgdELZpAO49MAgsZkA91S4REITYv5v/czv+fPNxWnumk/QRlFkAqt3CgJNg4llm5MFoWsWsEfzlsoEbLD14xqyA9LoHZBex86cMQM13IV5FqQiJaNaP+2b8Z9yTrXfQ}
   pbi_client_id:
     type: secret
-    value: {6YFMZ4MBBDX2E6SH: ''}
+    value:
+      6YFMZ4MBBDX2E6SH: {? '' : CZXaSxE1YgdNXSrrl3pDNOv9WZewWYg1qUGLFM/IJgBt+sBVrtnxJXck+34LyPFivDCbaBKGM1UBJH2H5h5Ip3F5jlhcOKVb30QihgV1EH//4pEZXrI2wZeeWCcbnJ7SELuvBXVQtzeFceIyKqJDrWWuMOMjJNL7E6GuwRlrdwkySjTmtJ0M+xP9t+BGGX1YyyrG3cFhN8RNpO0PVsUBm0n0/2QVlg2i5+Bc+UScc0PliQ==}
   pbi_client_secret:
     type: secret
-    value: {6YFMZ4MBBDX2E6SH: ''}
+    value:
+      6YFMZ4MBBDX2E6SH: {? '' : DcdTJWTmdGtyBQXZE+xeI57osJ+hG25EkLGaL/NGIxdipLCOb/fja9s6WHCiFLXqzaW9QUq6eDRxfE4SHLY3Qy1wCk89Zc0UysOjfaaNpuEXE5WLWTTK5yL04HLegpbg70hpJHOtFyWUMckC3R+17h+R46fmsvz7/g6CyJdJkDiRXyUdtgjx601BKNtXJPDxRKAuAY8hvR3TkMEZeo+iNJF5/NXUPQEVVTCvba4Ze7lJ0lwsicT8+f63}
   pbi_report_id:
     type: secret
-    value: {6YFMZ4MBBDX2E6SH: ''}
+    value:
+      6YFMZ4MBBDX2E6SH: {? '' : pvzNY8MGTagsYBWNafPg+0ggFwVRWomskMlSRdWuDR2+vzdcB/NT5lRA31MggBBozE9a/Oe3rIOlTNvL89E7IkFGXngVxr0vRa0nYHHXdbNzXCsDjw7/WMpS5w2IsFRfCnzwP9dtTIEOOu8Q0HdFgjcmvhbt0EPlgzEQkntWlAJWYLCdVuuXJanZRxNoOLXpCDq+wElbriSKfWkTrLLPrF2fr/QvzUo5cm62NwldU05PGQ==}
   pbi_tenant_id:
     type: secret
-    value: {6YFMZ4MBBDX2E6SH: ''}
+    value:
+      6YFMZ4MBBDX2E6SH: {? '' : SkijezFWdI7MQmBjBAVkHpZ+Q8BUaCV/rdw+NJ1lgf3diYJ1OdfpbDdSS2xTm3BUKoP/U5EBtXT7z8GomY56DRl+dxNKVLg2y4itG6Lx+/4O42eRrE6l7ox79774rq8tJYftMuu/YbHoqFiwnqDGSK9jUsn+MIizeD6coQVufOBX/NqZ2WA6s2zBBTAcenXPsX9bfDN4fA/VmmnhC6L0OrgxjsBxenTWTRRcQ+a3dOObPw==}
   pbi_workspace_id:
     type: secret
-    value: {6YFMZ4MBBDX2E6SH: ''}
+    value:
+      6YFMZ4MBBDX2E6SH: {? '' : O+tJyUNp2sZwumwzHI+Cor8qk16sGZfK44Pavty21F57HZ/FjU6KsjpapR3/Y6IpdJeNXmiWfCAMYcIG8Rp6YffBWY1LOBNTyQlwP/oVksvXM1uR65eBdy9wESYOWRmh4hTGA8x1KDEM8l5y7DTBxF7TQa1gaG+/IG9tzPlr2ThgpK/P7x/afhI8wDWRZQKI5j3JTnHRnJIM3YxBj+gNG/gykoJOazo9Va8AL6lB7r8EhlXm9g==}
 services:
 - client_config: {enable_v2: true}
   server_config: {}
