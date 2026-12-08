@@ -39,6 +39,7 @@ def call(name, *args, **kwargs):
         Notification('The app is offline. Reconnect and try again.').show()
     except ConnectionErrors:
         Notification('The connection or session is unavailable. Sign in again or retry shortly.').show()
-    except anvil.server.AnvilWrappedError:
-        Notification('The operation could not be completed. Try again or contact your administrator.').show()
+    except anvil.server.AnvilWrappedError as error:
+        detail = str(error)[:300] if name.startswith('fin_') else ''
+        Notification('The operation could not be completed. Try again or contact your administrator.' + (' Details: ' + detail if detail else ''), timeout=15).show()
     return None

@@ -18,6 +18,10 @@ color_scheme:
   - {color: '#e8f1df', name: Sidebar Text}
   - {color: '#245d32', name: Sidebar Hover}
 roles:
+- components: [Label]
+  name: section-title
+- components: [Label]
+  name: check-title
 - components: [Button]
   name: secondary-button
 - components: [Label]

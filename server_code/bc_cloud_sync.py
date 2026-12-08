@@ -22,7 +22,7 @@ import anvil.users
 SOURCE_ID = 'BC_PRODUCTION'
 ALLOWED_PROFILES = ('core', 'finance', 'extended')
 SCHEDULE_PROFILE = 'finance'
-REFRESH_MONTHS = 3
+REFRESH_MONTHS = 24
 CHUNK_BYTES = 2 * 1024 * 1024
 MAX_FILE_BYTES = 2 * 1024 ** 3
 MAX_BATCH_BYTES = 10 * 1024 ** 3
@@ -392,6 +392,9 @@ def bc_verify_and_publish(job_id):
         # the traceback in the trusted background task for administrator diagnosis.
         _fail_verification(job_id, owner)
         raise
+    # The snapshot is published. Prepare its reporting ledger now so the first report opens quickly.
+    from . import FinanceData
+    FinanceData.build_cache(job_id)
 
 
 @anvil.server.callable

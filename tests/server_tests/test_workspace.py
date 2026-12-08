@@ -3,7 +3,7 @@ import pytest
 import anvil.server
 import anvil.users
 from anvil.tables import app_tables
-from SLPHA___D365___Reports import ReportService as service
+from SLPHA___D365___Reports import ReportService as service, FinanceData as fin
 
 @pytest.fixture
 def user():
@@ -23,7 +23,7 @@ def test_real_session_and_logout(user):
     assert result['can_admin_sync'] is False
     anvil.users.logout()
     with pytest.raises(anvil.server.PermissionDenied):
-        service.fw_report('metadata')
+        fin.fin_context()
     with pytest.raises(anvil.server.PermissionDenied):
         service.fw_refresh()
 
@@ -32,9 +32,9 @@ def test_no_flags_cannot_access_finance(user):
     user['can_view_finance_exports'] = False
     with pytest.raises(anvil.server.PermissionDenied):
         service.fw_session()
-    for action in ('metadata', 'dashboard', 'artifact_download'):
+    for call in (fin.fin_context, lambda: fin.fin_report('exco'), fin.fin_checks, lambda: fin.fin_download('xlsx')):
         with pytest.raises(anvil.server.PermissionDenied):
-            service.fw_report(action)
+            call()
 
 
 def test_disabled_user_is_denied(user):
@@ -42,14 +42,9 @@ def test_disabled_user_is_denied(user):
     with pytest.raises(anvil.server.PermissionDenied):
         service.fw_session()
     with pytest.raises(anvil.server.PermissionDenied):
-        service.fw_report('metadata')
+        fin.fin_context()
 
 
 def test_sync_permission_includes_view(user):
     user.update(can_sync_finance=True, can_view_finance_exports=False)
     assert service.fw_session()['can_view'] is True
-
-
-def test_bounded_queries(user):
-    assert service.fw_report('report', {'report': 'movements'}, page=-1)['state'] == 'validation_failed'
-    assert service.fw_report('report', {'report': 'movements'}, search='x' * 201)['state'] == 'validation_failed'

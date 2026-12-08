@@ -5,7 +5,7 @@ The existing SLPHA workspace and native Users login remain the app entry point. 
 ## One-time setup
 
 1. In Anvil App Secrets, set `bc_sync_worker_token` to the **existing Windows worker's shared token**, at least 32 characters. A blank placeholder has been created. Keep the value out of source, chat, logs and browser code.
-2. Enable Client Uplink for the target deployment. Use that deployment's Client Uplink key on the existing worker. Keep its existing source `BC_PRODUCTION`, finance profile and 3-month window.
+2. Enable Client Uplink for the target deployment. Use that deployment's Client Uplink key on the existing worker. Keep its existing source `BC_PRODUCTION`, finance profile and 24-month window.
 3. Create approved accounts through Users. Set `enabled` and the required permission flags. Signup and direct Users table writes are disabled. No accounts or grants were created in the owner's database.
 4. Sign in with `can_sync_finance` and select **Data refresh → Initialize sync**. This idempotent operation appears while the state row is missing.
 5. The app manifest now contains the hourly `bc_scheduled_refresh` entry at minute 0 in UTC. Confirm the entry and its activation for the intended deployment in **Scheduled Tasks**. It has zero arguments and requires no browser. Do not configure a second schedule for the same purpose.
@@ -54,13 +54,17 @@ Every job response uses the explicit public allow-list of job ID, profile, statu
 | `bc_admin_worker_status()` | Sync admin | Worker ID, last seen, age, online flag, active heartbeat/step, last schedule slot |
 | `fw_session()` | Any finance flag | Email, capability flags and state |
 | `fw_refresh(action='status')` | View/sync for status, sync for request | Compatibility wrapper returning `{state: 'ready', ...status_or_request}` |
-| `fw_report(action, filters=None, page=0, search='', sort='name', question='', artifact_id=None)` | View or sync, sync admin for admin action | Metadata, dashboard or paginated report result with state and reporting context. Missing AI/artifact integrations return `not_connected` |
+| `fin_context(company=None)` | View or sync | Companies, loaded years/months, default reporting month (latest complete month), snapshot details |
+| `fin_report(key, company, year, month)` | View or sync | Plotly blocks (tables and charts) for one director report, or `exco` for the EXCO summary with commentary points |
+| `fin_checks(company, year, month)` | View or sync | Data exceptions list with samples |
+| `fin_download(kind, company, year, month, report=None)` | View or sync | Excel workbook (`xlsx`, all reports or one) or EXCO slide deck (`pptx`) as Media |
+| `fin_mapping_groups()`, `fin_mapping_rows`, `fin_mapping_prefill`, `fin_mapping_save` | Sync | Account mapping maintenance |
 
 `published_file_chunks(job_id, path)` is a trusted server helper, never a callable. There is no browser raw-file download endpoint. `bc_latest_export` deliberately returns sanitized metadata instead of raw manifest internals.
 
 ## Worker interface
 
-All seven required names and positional orders are implemented. The contract remains `BC_PRODUCTION`, profiles core/finance/extended, refresh_months 3, 32-character lowercase hexadecimal job IDs and leases, 2 MiB chunks and `file_key = sha256(path)`. Heartbeat and finish return the job status string. Begin-upload returns `{status, chunk_bytes, files}` with path, file_key, bytes, sha256 and chunks for every file.
+All seven required names and positional orders are implemented. The contract remains `BC_PRODUCTION`, profiles core/finance/extended, refresh_months 24, 32-character lowercase hexadecimal job IDs and leases, 2 MiB chunks and `file_key = sha256(path)`. Heartbeat and finish return the job status string. Begin-upload returns `{status, chunk_bytes, files}` with path, file_key, bytes, sha256 and chunks for every file.
 
 Every worker call requires a Client Uplink caller and a constant-time match against the App Secret. Current Anvil documentation confirms `anvil.server.context.remote_caller.type == 'client_uplink'`. Browser, HTTP, Server Uplink, server-module and background-task callers are rejected by the worker API. Server ingestion helpers are separate trusted functions.
 
@@ -80,9 +84,16 @@ Compressed files are streamed from immutable chunks, checking each chunk and who
 - Rows from different companies are never joined. Global dimension filters use dimension 1 for department and dimension 2 for project, which must match the owner's BC configuration.
 - Pinned snapshots remain immutable for consistent dashboard, report and drill-down reads. Use Load latest snapshot after a refresh to move to the newest publication.
 
-The connected finance view provides loaded-month debit, credit and net movements by GL account, with transaction/document drill-down, search, sorting, paging and global-dimension filters. It excludes BC closing-date entries. Currency comes from `general_ledger_setup.LCY_Code`. Metadata also includes the exported accounting-period starts. Month selectors are explicitly labelled as loaded calendar months, because a fiscal-period mapping has not been approved.
+## Finance reports
 
-Revenue/profit classification, complete balance sheets, cashbook opening balances, historical ageing, forecasts, AI and report-pack generation require additional approved inputs or service integrations. Those views retain explicit unavailable/insufficient-history states. Three months of movements do not establish opening balances. Read-committed exports have no cross-query snapshot, so BC reports remain authoritative for formal reconciliation.
+The workspace opens on the **EXCO summary** and offers nine director reports (income statement, balance sheet, cash flow and bank balances, revenue, expenditure, staff cost, working capital, fixed assets, exchange gains and losses), **Data checks**, **Downloads** and **Mappings**. Calculations are in `FinanceModel.py`; every figure is either a static value from a supporting ledger or a sum of general ledger rows. The Excel workbook writes the same sums as `SUMIFS` formulas over its `GL_Data` and `Budget_Data` sheets, so the screen and the workbook agree (checked formula by formula in development). Charts use Plotly, tables are Plotly tables, and the workbook and deck use openpyxl and python-pptx (`server_code/requirements.txt`).
+
+- The refresh window is 24 months (`REFRESH_MONTHS`) so the current and prior year are loaded. Unchanged monthly files are not reloaded. History before the window is not available, so balance sheet balances are complete only if the ledger's opening entries are inside the loaded data; Data checks reports whether the ledger balances.
+- **Mappings** (sync permission) assign accounts to revenue streams, staff cost types, working capital and statutory balances, cash flow classes, fixed asset roles, exchange gain/loss accounts and catch-all accounts, by six-digit natural account. Pre-filled suggestions come from account names and stay unconfirmed until saved. Unmapped income appears as `(unmapped)`.
+- The Chart of Accounts is read from `gl_accounts` (Income_Balance, Account_Category, Account_Subcategory_Descript, Account_Type). Optional exports unlock further reports: `gl_budget_entries`, `bank_ledger_entries` and `bank_accounts`, `customer_ledger_entries` and `vendor_ledger_entries` (Due_Date, Remaining_Amount, Currency_Code), `fa_ledger_entries` and `fixed_assets`, `currency_exchange_rates`. Missing exports are listed under Data checks and noted on the affected report.
+- **AI analysis** (`FinanceAI.py`) sends the selected company and month's report tables, data exceptions and assumptions to Claude (`claude-opus-5-5`, adaptive thinking) only when a user presses Analyse. Set the App Secret `anthropic_api_key` first. The analysis runs in a background task and streams into the page; follow-up questions send the last few turns of the conversation. Callables: `fin_ai_start`, `fin_ai_poll` (view or sync permission; a user can only poll their own analysis).
+- After each publication the verification task stores a compact copy of the ledger in `bc_ledger_cache` (latest snapshot only), and the account mappings are in `bc_account_map`.
+
 
 Operational limits are 128 files, 2 GiB compressed per file, 10 GiB per batch, 4 MiB manifests, 250,000 rows and 512 MiB decompressed per file, 4 MiB per JSON line and 100,000 rows per interactive report scope. Limits fail closed with the last successful snapshot retained. Immutable snapshots and abandoned staging rows are retained. Define an owner-approved retention policy before sustained production operation on a storage-limited plan.
 

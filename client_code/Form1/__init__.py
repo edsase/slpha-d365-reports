@@ -1,43 +1,46 @@
 from ._anvil_designer import Form1Template
 from anvil import *
+import anvil.media
 import anvil.server
 import anvil.users
 from .. import SyncUI
 from ..SyncPanel import SyncPanel
 
-REPORTS = [('General ledger movements', 'movements'), ('Profit and loss', 'pl'), ('Balance sheet', 'balance_sheet'), ('Trial balance', 'trial_balance'), ('Department / project expenditure', 'expenditure'), ('Cash and bank book', 'cash'), ('Receivables and collections', 'receivables'), ('Payables and payment planning', 'payables'), ('Purchase commitments', 'commitments'), ('Inventory valuation', 'inventory'), ('Fixed assets', 'fixed_assets')]
+AI_PRESETS = [('Executive summary', 'summary'), ('Explain the main variances', 'variance'), ('Key risks and decisions for EXCO', 'risks'),
+              ('Cash and working capital', 'cash'), ('Triage the data checks', 'checks'), ('Ask my own question', 'custom')]
+MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+REPORTS = [('Income statement', 'income_statement'), ('Balance sheet', 'balance_sheet'), ('Cash flow and bank balances', 'cash_flow'),
+           ('Revenue analysis', 'revenue'), ('Expenditure analysis', 'expenditure'), ('Staff cost analysis', 'staff'),
+           ('Working capital', 'working_capital'), ('Fixed assets', 'fixed_assets'), ('Exchange gains and losses', 'fx')]
+VIEWS = ('exco', 'reports', 'checks', 'ai', 'downloads', 'mappings', 'refresh', 'admin')
+TITLES = {'exco': 'EXCO summary', 'reports': 'Director reports', 'checks': 'Data checks', 'ai': 'AI analysis', 'downloads': 'Downloads',
+          'mappings': 'Mappings', 'refresh': 'Data refresh', 'admin': 'Administration'}
+
 
 class Form1(Form1Template):
     def __init__(self, **properties):
         super().__init__(**properties)
         self.session = {'state': 'signed_out'}
         self.workspace_panel.visible = False
-        self.view = 'overview'
-        self.page = 0
-        self.account = None
-        self.snapshot = None
-        self.artifact_id = None
-        self.busy = False
-        self.templates = []
-        for key in ('overview', 'reports', 'ask', 'packs', 'refresh', 'admin'):
+        self.view = 'exco'
+        self.loading = False
+        self.sync_panel = None
+        self.groups = []
+        self.ai_history = []
+        self.ai_task = None
+        self.ai_preset.items = AI_PRESETS
+        self.ai_preset.selected_value = 'summary'
+        for key in VIEWS:
             getattr(self, 'nav_' + key).set_event_handler('click', self.navigate(key))
         self.report_type.items = REPORTS
-        self.report_type.selected_value = 'movements'
-        self.comparison.items = [('Prior year', 'prior_year'), ('Budget', 'budget'), ('Prior period', 'prior_period'), ('Year to date', 'ytd')]
-        self.comparison.selected_value = 'prior_year'
-        self.sort.items = [('Account name ↑', 'name'), ('Amount ↓', 'amount_desc')]
-        self.sort.selected_value = 'name'
-        self.suggestion.items = ['Which departments exceeded budget?', 'What drove the change in profit?', 'Which customers account for most overdue debt?']
-        self.rows.set_event_handler('x-drilldown', self.drilldown)
-        for name in ('company', 'period', 'currency'):
-            getattr(self, name).set_event_handler('change', self.context_changed)
+        self.report_type.selected_value = 'income_statement'
+        self.month.items = [(name, i + 1) for i, name in enumerate(MONTHS)]
         self.set_event_handler('hide', self.hidden)
         self.set_event_handler('show', self.shown)
-        self.sync_panel = None
         self.load_session()
 
+    # ---- session -------------------------------------------------------------------------------
     def load_session(self):
-        self.poll.interval = 0
         if anvil.users.get_user() is None:
             self.session = {'state': 'signed_out', 'message': 'Sign in with your approved finance account.'}
         else:
@@ -51,14 +54,14 @@ class Form1(Form1Template):
         if not ready:
             return
         self.signed_in_email.text = self.session['email']
-        self.login.text = 'Sign out'
-        for name in ('overview', 'reports', 'ask', 'packs'):
-            getattr(self, 'nav_' + name).visible = self.session['can_view']
+        for key in ('exco', 'reports', 'checks', 'ai', 'downloads'):
+            getattr(self, 'nav_' + key).visible = bool(self.session['can_view'])
+        self.nav_mappings.visible = bool(self.session['can_sync'])
         self.nav_refresh.visible = bool(self.session['can_view'])
         self.nav_admin.visible = bool(self.session['is_admin'] or self.session.get('can_admin_sync'))
         if self.session['can_view']:
-            self.load_metadata()
-            self.show_view('overview')
+            self.load_context(None)
+            self.show_view('exco')
         elif self.session['can_sync']:
             self.show_view('refresh')
         else:
@@ -69,138 +72,223 @@ class Form1(Form1Template):
             self.show_view(key)
         return handler
 
-    def filters(self):
-        return {'company': self.company.selected_value, 'period': self.period.selected_value, 'currency': self.currency.selected_value, 'snapshot': self.snapshot, 'report': self.report_type.selected_value, 'account': self.account, 'department': self.department.text, 'project': self.project.text, 'comparison': self.comparison.selected_value}
+    # ---- filters -------------------------------------------------------------------------------
+    def load_context(self, company, year=None, month=None):
+        result = SyncUI.call('fin_context', company)
+        self.loading = True
+        try:
+            if not result or result['state'] != 'ready':
+                self.notice.text = (result or {}).get('message', 'Reporting service unavailable.')
+                self.context.text = 'No published snapshot'
+                self.ready = False
+                return
+            self.ready = True
+            self.company.items = result['companies']
+            self.company.selected_value = result['company']
+            self.year.items = [(str(y), y) for y in result['years']]
+            self.year.selected_value = year or result['year']
+            self.month.selected_value = month or result['month']
+            self.periods = set(result['periods'])
+            self.context.text = '{} · Snapshot {} · export completed {} · latest complete month {}'.format(
+                result['company'], result['snapshot'][:8], result['cutoff'], result['complete_month'] or 'none')
+            self.notice.text = ''
+        finally:
+            self.loading = False
 
-    def service(self, action, **kwargs):
-        return SyncUI.call('fw_report', action, self.filters(), **kwargs) or {'state':'not_connected','message':'Service unavailable. Check your connection and access.'}
+    def selection(self):
+        return self.company.selected_value, self.year.selected_value, self.month.selected_value
 
+    @handle('company', 'change')
+    def company_changed(self, **event_args):
+        if not self.loading:
+            self.load_context(self.company.selected_value)
+            self.show_view(self.view)
+
+    @handle('year', 'change')
+    @handle('month', 'change')
+    def period_changed(self, **event_args):
+        if not self.loading:
+            self.show_view(self.view)
+
+    @handle('report_type', 'change')
+    def report_changed(self, **event_args):
+        if self.view == 'reports':
+            self.load_report()
+
+    # ---- views ---------------------------------------------------------------------------------
     def show_view(self, key):
         if self.session['state'] != 'ready':
             return
-        permission = 'is_admin' if key == 'admin' else 'can_view'
-        if not (self.session.get(permission) or (key == 'admin' and self.session.get('can_admin_sync'))):
+        allowed = {'mappings': self.session['can_sync'], 'admin': self.session['is_admin'] or self.session.get('can_admin_sync')}
+        if not allowed.get(key, self.session['can_view']):
             return
         if self.sync_panel:
             self.sync_panel.stop()
         self.view = key
-        for name in ('overview', 'reports', 'ask', 'packs', 'refresh', 'admin'):
+        for name in VIEWS:
             getattr(self, name + '_section').visible = name == key
-        self.title.text = {'overview':'Executive overview','reports':'Financial reports','ask':'Ask Finance','packs':'Report packs','refresh':'Data refresh','admin':'Administration'}[key]
-        self.poll.interval = 5 if key == 'packs' else 0
-        if key == 'overview':
-            self.load_dashboard()
+        self.title.text = TITLES[key]
+        has_data = getattr(self, 'ready', False)
+        self.ai_poll.interval = 2 if key == 'ai' and self.ai_task else 0
+        if key in ('exco', 'reports', 'checks', 'ai', 'downloads', 'mappings') and not has_data:
+            return
+        if key == 'exco':
+            self.load_exco()
+        elif key == 'reports':
+            self.load_report()
+        elif key == 'checks':
+            self.load_checks()
+        elif key == 'mappings':
+            self.load_mappings()
         elif key == 'refresh':
             if self.sync_panel is None:
                 self.sync_panel = SyncPanel()
                 self.sync_host.add_component(self.sync_panel)
             self.sync_panel.resume()
-        elif key == 'reports':
-            self.load_report()
-        elif key == 'packs':
-            result = self.service('artifact_templates')
-            self.templates = result.get('templates', []) if result['state'] == 'ready' else []
-            self.pack_template.items = [(t['name'], t['id']) for t in self.templates]
-            self.pack_changed()
-            self.notice.text = result.get('message', 'Select an available template.')
         elif key == 'admin':
             from ..SyncAdmin import SyncAdmin
             self.admin_host.clear()
             self.admin_host.add_component(SyncAdmin())
 
-    def load_metadata(self):
-        result = self.service('metadata')
-        self.notice.text = result.get('message', '')
-        if result['state'] == 'ready':
-            for name, field in [('company','companies'), ('period','periods'), ('currency','currencies')]:
-                control = getattr(self, name)
-                control.items = [(x['name'], x['id']) for x in result[field]]
-                control.selected_value = result[field][0]['id'] if result[field] else None
-            self.snapshot = result.get('snapshot')
-            self.cutoff = result.get('cutoff', 'Unavailable')
-            self.uploaded = result.get('uploaded_at', 'Unavailable')
-        self.update_context()
-
-    def update_context(self):
-        self.context.text = '{} · {} · {} · Snapshot {} | Financial cutoff {} | Uploaded {}'.format(self.company.selected_value or 'Company unavailable', self.period.selected_value or 'Period unavailable', self.currency.selected_value or 'Currency unavailable', self.snapshot or 'unavailable', getattr(self, 'cutoff', 'unavailable'), getattr(self, 'uploaded', 'unavailable'))
-
-    def context_changed(self, **event_args):
-        self.page = 0
-        self.account = None
-        # Keep the immutable snapshot from metadata across filter changes.
-        self.update_context()
-        self.show_view(self.view)
-
-    def load_dashboard(self):
-        result = self.service('dashboard')
-        names = ['Revenue', 'Operating expenses', 'Operating profit', 'Net profit', 'Cashbook balance', 'Receivables', 'Overdue receivables', 'Payables', 'Budget variance']
-        self.metrics.items = result.get('metrics', []) if result['state'] == 'ready' else [{'name': n, 'value': '—', 'detail': result['state'].replace('_', ' ').capitalize()} for n in names]
-        self.notice.text = result.get('message', '')
-        for name in ('trend', 'budget', 'departments', 'ageing'):
-            chart = getattr(self, name)
-            traces = result.get('charts', {}).get(name, []) if result['state'] == 'ready' else []
-            if name == 'trend':
-                for trace in traces:
-                    if trace.get('type') == 'bar':
-                        trace.setdefault('marker', {})['color'] = ['#176b2c', '#243db5']
-            chart.data = traces
-            chart.layout = {'paper_bgcolor':'#ffffff','plot_bgcolor':'#ffffff','font':{'color':'#59695f'}, 'margin':{'l':45,'r':15,'t':20,'b':35}, 'annotations': [] if chart.data else [{'text':'Awaiting validated reporting data','showarrow':False,'xref':'paper','yref':'paper','x':0.5,'y':0.5}]}
-        self.commentary.text = result.get('commentary', 'Management commentary awaits an authorized AI service and reporting snapshot.')
-        if result['state'] == 'ready':
-            self.snapshot = result['snapshot']
-            self.cutoff = result['cutoff']
-            self.update_context()
+    def load_exco(self):
+        result = SyncUI.call('fin_report', 'exco', *self.selection())
+        self.exco_blocks.items = result['blocks'] if result and result['state'] == 'ready' else []
+        self.points.items = result['points'] if result and result['state'] == 'ready' else []
+        self.notice.text = self.notice_for(result)
+        self.subtitle.text = 'Reporting month {} · amounts in SLE'.format(result['period']) if result and result['state'] == 'ready' else ''
 
     def load_report(self):
-        result = self.service('drilldown' if self.account else 'report', page=self.page, search=self.search.text, sort=self.sort.selected_value)
-        self.rows.items = result.get('rows', []) if result['state'] == 'ready' else []
-        self.notice.text = result.get('message', '')
-        self.page_label.text = 'Page {}'.format(self.page + 1)
-        self.previous.enabled = self.page > 0
-        self.next_page.enabled = result.get('has_more', False)
-        self.back.enabled = bool(self.account)
+        result = SyncUI.call('fin_report', self.report_type.selected_value, *self.selection())
+        self.report_blocks.items = result['blocks'] if result and result['state'] == 'ready' else []
+        self.notice.text = self.notice_for(result)
 
-    def drilldown(self, item, **event_args):
-        self.account = item['id']
-        self.page = 0
-        self.load_report()
+    def notice_for(self, result):
+        if not result:
+            return 'The reporting service did not respond.'
+        if result['state'] != 'ready':
+            return result['message']
+        return ' '.join(result.get('notes', []))
 
-    @handle('apply', 'click')
-    def apply_filters(self, **event_args):
-        self.page = 0
-        self.account = None
-        self.load_report()
+    def load_checks(self):
+        result = SyncUI.call('fin_checks', *self.selection())
+        if not result or result['state'] != 'ready':
+            self.checks.items = []
+            self.notice.text = self.notice_for(result)
+            return
+        s = result['summary']
+        self.checks_summary.text = '{} high priority · {} medium · {} information · {} passed'.format(s['high'], s['medium'], s['info'], s['ok'])
+        self.checks.items = result['items']
+        self.notice.text = ''
 
-    @handle('previous', 'click')
-    def previous_page(self, **event_args):
-        self.page = max(0, self.page - 1)
-        self.load_report()
+    # ---- AI analysis ---------------------------------------------------------------------------
+    @handle('ai_run', 'click')
+    def ai_run_click(self, **event_args):
+        preset, question = self.ai_preset.selected_value, (self.ai_question.text or '').strip()
+        if preset == 'custom' and not question:
+            self.ai_status.text = 'Enter a question first.'
+            return
+        self.ai_run.enabled = False
+        self.ai_status.text = 'Starting the analysis…'
+        self.ai_label = dict((value, label) for label, value in AI_PRESETS)[preset] + (': ' + question if question else '')
+        result = SyncUI.call('fin_ai_start', preset, question, *self.selection(), self.ai_history)
+        if not result or result['state'] != 'started':
+            self.ai_status.text = (result or {}).get('message', 'The analysis service did not respond.')
+            self.ai_run.enabled = True
+            return
+        self.ai_task = result['task_id']
+        self.ai_output.content = ''
+        self.ai_poll.interval = 2
+        self.ai_status.text = 'Claude is analysing the figures. This can take a minute…'
 
-    @handle('next_page', 'click')
-    def next_page_click(self, **event_args):
-        self.page += 1
-        self.load_report()
+    @handle('ai_poll', 'tick')
+    def ai_poll_tick(self, **event_args):
+        if not self.ai_task:
+            self.ai_poll.interval = 0
+            return
+        result = SyncUI.call('fin_ai_poll', self.ai_task)
+        if not result:
+            return
+        # Escape raw HTML so ledger text echoed by the model can never become markup.
+        self.ai_output.content = result['text'].replace('<', '&lt;')
+        if not result['done']:
+            return
+        self.ai_poll.interval = 0
+        self.ai_task = None
+        self.ai_run.enabled = True
+        if result['error']:
+            self.ai_status.text = result['error']
+            return
+        self.ai_history = (self.ai_history + [{'role': 'user', 'content': self.ai_label}, {'role': 'assistant', 'content': result['text']}])[-6:]
+        usage = result['usage'] or {}
+        self.ai_status.text = 'Done. Ask a follow-up or start a new conversation. ({:,} tokens in, {:,} out)'.format(usage.get('input', 0), usage.get('output', 0))
+        self.ai_question.text = ''
 
-    @handle('back', 'click')
-    def back_click(self, **event_args):
-        self.account = None
-        self.page = 0
-        self.load_report()
+    @handle('ai_clear', 'click')
+    def ai_clear_click(self, **event_args):
+        self.ai_history = []
+        self.ai_output.content = 'The analysis will appear here.'
+        self.ai_status.text = ''
+        self.ai_question.text = ''
 
-    @handle('load_latest', 'click')
-    def load_latest_click(self, **event_args):
-        self.load_metadata()
-        self.show_view(self.view)
+    # ---- downloads -----------------------------------------------------------------------------
+    def download(self, kind, report=None):
+        self.dl_status.text = 'Preparing the file. Large ledgers can take a minute.'
+        buttons = (self.dl_workbook, self.dl_report, self.dl_deck)
+        for b in buttons:
+            b.enabled = False
+        try:
+            media = SyncUI.call('fin_download', kind, *self.selection(), report)
+            if media is not None:
+                anvil.media.download(media)
+                self.dl_status.text = 'Downloaded {}.'.format(media.name)
+            else:
+                self.dl_status.text = ''
+        finally:
+            for b in buttons:
+                b.enabled = True
 
+    @handle('dl_workbook', 'click')
+    def dl_workbook_click(self, **event_args):
+        self.download('xlsx')
+
+    @handle('dl_report', 'click')
+    def dl_report_click(self, **event_args):
+        self.download('xlsx', self.report_type.selected_value)
+
+    @handle('dl_deck', 'click')
+    def dl_deck_click(self, **event_args):
+        self.download('pptx')
+
+    # ---- mappings ------------------------------------------------------------------------------
+    def load_mappings(self):
+        if not self.groups:
+            self.groups = SyncUI.call('fin_mapping_groups') or []
+            self.map_group.items = [(g['title'], g['key']) for g in self.groups]
+            self.map_group.selected_value = self.groups[0]['key'] if self.groups else None
+        if self.map_group.selected_value:
+            self.map_rows.items = SyncUI.call('fin_mapping_rows', self.company.selected_value, self.map_group.selected_value) or []
+
+    @handle('map_group', 'change')
+    def map_group_changed(self, **event_args):
+        self.load_mappings()
+
+    @handle('map_prefill', 'click')
+    def map_prefill_click(self, **event_args):
+        self.map_rows.items = SyncUI.call('fin_mapping_prefill', self.company.selected_value, self.map_group.selected_value) or []
+        self.notice.text = 'Suggestions were added for unmapped accounts. Review them, then save to confirm.'
+
+    @handle('map_save', 'click')
+    def map_save_click(self, **event_args):
+        changes = [{'account': row['account'], 'label': row['label']} for row in self.map_rows.items]
+        self.map_rows.items = SyncUI.call('fin_mapping_save', self.company.selected_value, self.map_group.selected_value, changes) or []
+        self.notice.text = 'Mappings saved and confirmed. Reports now use them.'
+
+    # ---- sign in / out ---------------------------------------------------------------------------
     @handle('sign_in', 'click')
     def sign_in_click(self, **event_args):
         self.sign_in.enabled = False
         try:
-            user = anvil.users.login_with_form(
-                show_signup_option=False,
-                remember_by_default=False,
-                allow_cancel=True,
-            )
+            user = anvil.users.login_with_form(show_signup_option=False, remember_by_default=False, allow_cancel=True)
             if user is not None:
                 self.load_session()
             else:
@@ -211,7 +299,6 @@ class Form1(Form1Template):
     @handle('login', 'click')
     @handle('gate_sign_out', 'click')
     def sign_out_click(self, **event_args):
-        self.poll.interval = 0
         self.workspace_panel.visible = False
         if self.sync_panel:
             self.sync_panel.stop()
@@ -223,68 +310,12 @@ class Form1(Form1Template):
         self.sidebar_visible = not getattr(self, 'sidebar_visible', True)
         self.sidebar_panel.visible = self.sidebar_visible
 
-    @handle('supporting', 'click')
-    def supporting_click(self, **event_args):
-        self.show_view('reports')
-
-    @handle('suggestion', 'change')
-    def suggested(self, **event_args):
-        self.question.text = self.suggestion.selected_value
-
-    @handle('ask_button', 'click')
-    def ask_click(self, **event_args):
-        if not self.question.text.strip():
-            self.answer.text = 'Enter a financial question.'
-            return
-        self.ask_button.enabled = False
-        self.answer.text = 'Consulting the authorized finance service…'
-        try:
-            result = self.service('ask', question=self.question.text)
-            self.answer.text = result.get('answer', result.get('message', ''))
-            self.answer_report.visible = bool(result.get('report'))
-            self.answer_target = result.get('report')
-        finally:
-            self.ask_button.enabled = True
-
-    @handle('answer_report', 'click')
-    def answer_report_click(self, **event_args):
-        self.report_type.selected_value = self.answer_target
-        self.show_view('reports')
-
-    @handle('pack_template', 'change')
-    def pack_changed(self, **event_args):
-        selected = next((t for t in self.templates if t['id'] == self.pack_template.selected_value), None)
-        self.pack_format.items = selected['formats'] if selected else []
-        self.generate.enabled = bool(selected)
-
-    @handle('generate', 'click')
-    def generate_click(self, **event_args):
-        filters = self.filters()
-        filters.update(template=self.pack_template.selected_value, format=self.pack_format.selected_value)
-        result = SyncUI.call('fw_report', 'artifact_start', filters) or {'state':'not_connected','message':'Artifact service unavailable.'}
-        self.artifact_id = result.get('artifact_id')
-        self.artifact_status.text = result.get('message', result.get('status', ''))
-        self.generate.enabled = not bool(self.artifact_id)
-
-    @handle('poll', 'tick')
-    def poll_tick(self, **event_args):
-        if self.view == 'packs' and self.artifact_id:
-            result = self.service('artifact_status', artifact_id=self.artifact_id)
-            self.artifact_status.text = result.get('message', result.get('status', ''))
-            if result.get('status') == 'completed':
-                artifact = self.service('artifact_download', artifact_id=self.artifact_id)
-                self.download.url = artifact.get('media')
-                self.download.visible = artifact['state'] == 'ready' and bool(artifact.get('media'))
-            if result.get('status') in ('completed', 'failed'):
-                self.artifact_id = None
-                self.generate.enabled = True
-
     def hidden(self, **event_args):
-        self.poll.interval = 0
+        self.ai_poll.interval = 0
         if self.sync_panel:
             self.sync_panel.stop()
 
     def shown(self, **event_args):
+        self.ai_poll.interval = 2 if self.view == 'ai' and self.ai_task else 0
         if self.sync_panel and self.view == 'refresh':
             self.sync_panel.resume()
-        self.poll.interval = 5 if self.session['state'] == 'ready' and self.view == 'packs' else 0

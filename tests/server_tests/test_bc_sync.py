@@ -13,9 +13,9 @@ import anvil.users
 import anvil.testing.server
 from anvil.tables import app_tables
 import pytest
-from SLPHA___D365___Reports import bc_cloud_sync as sync, FinanceIngestion as ingest, FinanceReports as reports
+from SLPHA___D365___Reports import bc_cloud_sync as sync, FinanceIngestion as ingest, FinanceReports as reports, FinanceData as fin, FinanceModel as model, FinanceAI as ai
 
-TABLES = (app_tables.bc_finance_rows, app_tables.bc_sync_chunks, app_tables.bc_sync_files, app_tables.bc_sync_jobs, app_tables.bc_sync_state)
+TABLES = (app_tables.bc_ledger_cache, app_tables.bc_account_map, app_tables.bc_finance_rows, app_tables.bc_sync_chunks, app_tables.bc_sync_files, app_tables.bc_sync_jobs, app_tables.bc_sync_state)
 
 @pytest.fixture
 def env(monkeypatch):
@@ -225,32 +225,6 @@ def test_tampered_stored_chunk_fails_verification(env):
     assert sync._state()['latest_job_id']==good['job_id']
 
 
-def test_report_filters_pagination_and_closing_dates(env):
-    records=[]
-    for i in range(31):
-        row=gl_row(i+1,closing=i==30)
-        row.update(Global_Dimension_1_Code='NORTH' if i<15 else 'SOUTH',Global_Dimension_2_Code='PORT')
-        records.append(row)
-    setup={'Primary_Key':'','LCY_Code':'SLE','_bc_source':sync.SOURCE_ID,'_bc_company':'COMPANY A','_bc_dataset':'general_ledger_setup'}
-    job=upload([export_file('gl_entries',records,totals={'Amount':'3.1'}),export_file('general_ledger_setup',[setup])])
-    assert finish(job)['status']=='completed'
-    filters={'company':'COMPANY A','period':'2026-10','currency':'SLE','report':'movements','snapshot':job['job_id']}
-    dashboard=reports.serve('dashboard',filters)
-    assert dashboard['metrics'][0]['value']=='3.00000000000000000000'
-    assert dashboard['metrics'][2]['value']=='30'
-    filters['account']='1000'
-    first=reports.serve('drilldown',filters,page=0)
-    second=reports.serve('drilldown',filters,page=1)
-    assert len(first['rows'])==25 and first['has_more'] is True
-    assert len(second['rows'])==5 and second['has_more'] is False
-    filters['department']='NORTH'
-    assert len(reports.serve('drilldown',filters)['rows'])==15
-    assert reports.serve('drilldown',filters,search='not found')['rows']==[]
-    filters['report']='balance_sheet'
-    assert reports.serve('report',filters)['state']=='insufficient_history'
-    assert reports.serve('metadata',{})['currencies']==[{'id':'SLE','name':'SLE'}]
-
-
 def test_concurrent_requests_serialize(env):
     # Background tasks supply real Anvil call contexts independently of this
     # signed-in button request. Plain Python threads have no Anvil call context.
@@ -323,16 +297,224 @@ def test_unchanged_files_are_reused_and_old_data_is_cleaned_up(env):
 
 
 
-def test_report_serves_latest_when_pinned_snapshot_was_purged(env):
-    jobs = []
-    for number, amount in enumerate(('0.1', '0.2', '0.3'), 1):
-        job = upload([export_file('gl_entries', [gl_row(1, amount)], '2026-10', {'Amount': amount}),
-                      export_file('gl_accounts', [{'No': '1000', 'Name': 'Cash', '_bc_source': sync.SOURCE_ID, '_bc_company': 'COMPANY A', '_bc_dataset': 'gl_accounts'}]),
-                      export_file('general_ledger_setup', [{'Primary_Key': '', 'LCY_Code': 'SLE', '_bc_source': sync.SOURCE_ID, '_bc_company': 'COMPANY A', '_bc_dataset': 'general_ledger_setup'}])], number)
-        assert finish(job)['status'] == 'completed'
-        jobs.append(job)
-    with pytest.raises(reports.SnapshotRetired):
-        reports.snapshot(jobs[0]['job_id'])
-    filters = {'company': 'COMPANY A', 'period': '2026-10', 'currency': 'SLE', 'report': 'movements', 'snapshot': jobs[0]['job_id']}
-    result = reports.serve('dashboard', filters)
-    assert result['state'] == 'ready' and result['snapshot'] == jobs[2]['job_id']
+
+COMPANY = 'COMPANY A'
+
+
+def record(dataset, **fields):
+    return dict(fields, _bc_source=sync.SOURCE_ID, _bc_company=COMPANY, _bc_dataset=dataset)
+
+
+def account(no, name, flag, category, sub):
+    return record('gl_accounts', No=no, Name=name, Income_Balance=flag, Account_Category=category, Account_Subcategory_Descript=sub, Account_Type='Posting')
+
+
+def posting(number, txn, month, account_no, amount, src_type='', src_no=''):
+    return record('gl_entries', Entry_No=number, GL_Account_No=account_no, Posting_Date=month + '-15T00:00:00', Posting_Date_Calendar=month + '-15',
+                  Posting_Date_Is_Closing=False, Amount=amount, Debit_Amount=amount if not amount.startswith('-') else '0', Credit_Amount='0',
+                  Document_No='D%d' % txn, Description='test', Source_Type=src_type, Source_No=src_no, Transaction_No=txn)
+
+
+def publish_ledger(entries_by_month, sequence=1):
+    accounts = [account('0-100100', 'Bank SLE', 'Balance Sheet', 'Assets', 'Cash'), account('0-300000', 'Accumulated surplus', 'Balance Sheet', 'Equity', 'Equity'),
+                account('F-400100', 'Marine dues', 'Income Statement', 'Income', 'Marine'), account('F-600100', 'Salaries', 'Income Statement', 'Expense', 'Staff')]
+    files = [export_file('gl_accounts', accounts, keys=['No'])]
+    for month, rows in entries_by_month.items():
+        files.append(export_file('gl_entries', rows, month))
+    job = upload(files, sequence)
+    assert finish(job)['status'] == 'completed'
+    return job
+
+
+def sample_months():
+    return {'2026-09': [posting(1, 1, '2026-09', '0-100100', '1000'), posting(2, 1, '2026-09', 'F-400100', '-1000', 'Customer', 'C1'),
+                        posting(3, 2, '2026-09', 'F-600100', '300'), posting(4, 2, '2026-09', '0-100100', '-300')],
+            '2026-10': [posting(5, 3, '2026-10', '0-100100', '2000'), posting(6, 3, '2026-10', 'F-400100', '-2000', 'Customer', 'C1'),
+                        posting(7, 4, '2026-10', 'F-600100', '500'), posting(8, 4, '2026-10', '0-100100', '-500')]}
+
+
+def test_reports_end_to_end_with_downloads_and_mappings(env):
+    publish_ledger(sample_months())
+    context = fin.fin_context()
+    assert context['state'] == 'ready' and (context['year'], context['month']) == (2026, 10)
+    assert context['complete_month'] == 'Oct 2026'
+    rows = fin.fin_mapping_prefill(COMPANY, 'stream')
+    assert [r['label'] for r in rows if r['account'] == '400100'] == ['Marine charges']
+    assert [r['confirmed'] for r in rows if r['account'] == '400100'] == [False]
+    fin.fin_mapping_save(COMPANY, 'stream', [{'account': '400100', 'label': 'Marine charges'}])
+    assert app_tables.bc_account_map.get(group='stream', account_no='400100')['confirmed'] is True
+    keys = [key for key, _, _ in model.REPORTS] + ['exco']
+    for key in keys:
+        result = fin.fin_report(key)
+        assert result['state'] == 'ready' and result['blocks'], key
+    job, company = fin._job()
+    ledger, data, maps, unconfirmed = fin._data(job, company)
+    statement = model.income_statement(data, 2026, 10).tables[0]
+    by_label = {row['label']: row['cells'] for row in statement.rows}
+    assert by_label['Marine']['ytd'] == 3000 and by_label['Total expenditure']['ytd'] == 800
+    assert by_label['Surplus / (deficit)']['ytd'] == 2200
+    sheet = model.balance_sheet(data, 2026, 10).tables[0]
+    assert abs({row['label']: row['cells']['cur'] for row in sheet.rows}['Difference (assets less liabilities and equity; should be zero)']) < 0.001
+    checks = fin.fin_checks()
+    assert len(app_tables.bc_ledger_cache.search()) == 1  # built by the publishing task
+    names = {item['check'] for item in checks['items']}
+    assert 'Ledger balances overall' in names and 'Ledger does not balance overall' not in names
+    workbook = fin.fin_download('xlsx')
+    assert workbook.name == 'SLPHA_Finance_Reports_2026-10.xlsx' and workbook.length > 5000
+    assert fin.fin_download('xlsx', report='income_statement').length > 5000
+    deck = fin.fin_download('pptx')
+    assert deck.name.endswith('.pptx') and deck.length > 20000
+
+
+def test_unbalanced_ledger_is_reported(env):
+    months = sample_months()
+    months['2026-10'].append(posting(9, 5, '2026-10', 'F-600100', '50'))
+    publish_ledger(months)
+    checks = fin.fin_checks()
+    assert checks['summary']['high'] >= 1
+    assert {'Ledger does not balance overall', 'Transactions that do not balance'} <= {item['check'] for item in checks['items']}
+
+
+def test_reporting_requires_a_signed_in_finance_user(env):
+    anvil.users.logout()
+    for call in (fin.fin_context, lambda: fin.fin_report('exco'), fin.fin_checks, lambda: fin.fin_download('xlsx'), lambda: fin.fin_mapping_rows(COMPANY, 'stream')):
+        with pytest.raises(anvil.server.PermissionDenied):
+            call()
+
+
+def test_mapping_page_works_without_prepared_cache_and_for_every_group(env):
+    publish_ledger(sample_months())
+    app_tables.bc_ledger_cache.delete_all_rows()  # a snapshot published before the cache existed
+    fin._ledgers.clear()
+    assert fin.fin_mapping_groups()
+    for group in model.GROUPS:
+        rows = fin.fin_mapping_rows(COMPANY, group)
+        assert isinstance(rows, list)
+        fin.fin_mapping_prefill(COMPANY, group)
+        fin.fin_mapping_save(COMPANY, group, [{'account': r['account'], 'label': r['label']} for r in rows])
+    assert len(app_tables.bc_ledger_cache.search()) == 1
+
+
+def wire_safe(value, path='result'):
+    """Only types Anvil can send to the browser."""
+    if isinstance(value, dict):
+        for key, item in value.items():
+            assert isinstance(key, str), '%s has a non-text key %r' % (path, key)
+            wire_safe(item, '%s.%s' % (path, key))
+    elif isinstance(value, list):
+        for i, item in enumerate(value):
+            wire_safe(item, '%s[%d]' % (path, i))
+    else:
+        assert value is None or type(value) in (str, int, float, bool, dt.datetime), '%s is %s' % (path, type(value))
+        assert not (isinstance(value, float) and value != value), '%s is NaN' % path
+
+
+def test_every_page_returns_browser_safe_data_from_odata_style_records(env):
+    accounts = [account('0-100100', 'Bank SLE', 'Balance_Sheet', 'Assets', 'Cash'), account('0-300000', 'Accumulated surplus', 'Balance_Sheet', 'Equity', 'Equity'),
+                account('F-400100', 'Marine dues', 'Income_Statement', 'Income', 'Marine'), account('F-600100', 'Salaries', 'Income_Statement', 'Expense', 'Staff'),
+                account('F-700100', 'Cargo costs', 'Income_Statement', 'Cost_of_Goods_Sold', 'Cargo')]
+    rows = sample_months()
+    rows['2026-10'].append(posting(9, 6, '2026-10', 'F-700100', '40'))
+    rows['2026-10'].append(posting(10, 6, '2026-10', '0-100100', '-40'))
+    files = [export_file('gl_accounts', accounts, keys=['No'])] + [export_file('gl_entries', r, m) for m, r in rows.items()]
+    job = upload(files, 1)
+    assert finish(job)['status'] == 'completed'
+    context = fin.fin_context()
+    assert context['state'] == 'ready'
+    wire_safe(context)
+    for key in [k for k, _, _ in model.REPORTS] + ['exco']:
+        result = fin.fin_report(key, context['company'], context['year'], context['month'])
+        wire_safe(result)
+        assert result['state'] == 'ready' and result['blocks']
+    wire_safe(fin.fin_checks())
+    wire_safe(fin.fin_mapping_groups())
+    for group in model.GROUPS:
+        wire_safe(fin.fin_mapping_rows(COMPANY, group))
+    income = fin.fin_report('income_statement')['blocks'][0]['data'][0]['cells']['values']
+    assert any('Cost of Goods Sold' in cell for cell in income[0])
+
+
+class FakeStream:
+    def __init__(self, record, reply, stop_reason='end_turn'):
+        self.record, self.reply, self.stop_reason = record, reply, stop_reason
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        return False
+
+    @property
+    def text_stream(self):
+        yield from self.reply
+
+    def get_final_message(self):
+        return SimpleNamespace(stop_reason=self.stop_reason, usage=SimpleNamespace(input_tokens=11, output_tokens=7))
+
+
+def fake_client(record, reply=('Revenue ', 'grew.'), stop_reason='end_turn'):
+    def stream(**kwargs):
+        record.update(kwargs)
+        return FakeStream(record, reply, stop_reason)
+    return SimpleNamespace(messages=SimpleNamespace(stream=stream))
+
+
+def run_analysis(monkeypatch, preset='summary', question='', history=None, **fake):
+    record, state = {}, {}
+    monkeypatch.setattr(ai, 'make_client', lambda: fake_client(record, **fake))
+    ai.run_analysis(state, 'finance@example.test', COMPANY, None, None, preset, question, history or [])
+    return record, state
+
+
+def test_ai_analysis_sends_the_selected_figures_and_returns_the_answer(env, monkeypatch):
+    publish_ledger(sample_months())
+    record, state = run_analysis(monkeypatch, 'custom', 'Why did income rise?', [{'role': 'user', 'content': 'earlier'}, {'role': 'assistant', 'content': 'answer'}])
+    assert (state['finished'], state['text'], state['error'], state['usage']) == (True, 'Revenue grew.', None, {'input': 11, 'output': 7})
+    assert record['model'] == 'claude-opus-5-5' and record['thinking'] == {'type': 'adaptive'}
+    data_block, question_block = record['messages'][-1]['content']
+    assert 'Marine' in data_block['text'] and 'Income statement' in data_block['text'] and 'Data exceptions' in data_block['text']
+    assert question_block['text'] == 'Why did income rise?'
+    assert record['messages'][0] == {'role': 'user', 'content': 'earlier'}
+    assert 'Never estimate' in record['system']
+
+
+def test_ai_analysis_failures_are_reported_plainly(env, monkeypatch):
+    publish_ledger(sample_months())
+    _, state = run_analysis(monkeypatch, stop_reason='refusal')
+    assert state['finished'] and 'declined' in state['error']
+    _, state = run_analysis(monkeypatch, stop_reason='max_tokens')
+    assert 'cut off' in state['text']
+    monkeypatch.setattr(ai, 'api_key', lambda: None)
+    assert ai.fin_ai_start('summary')['state'] == 'setup_required'
+    monkeypatch.setattr(ai, 'api_key', lambda: 'test-key')
+    for bad in (lambda: ai.fin_ai_start('nonsense'), lambda: ai.fin_ai_start('custom', ''), lambda: ai.fin_ai_start('summary', 'x' * 3000),
+                lambda: ai.fin_ai_start('summary', '', COMPANY, None, None, [{'role': 'system', 'content': 'x'}])):
+        with pytest.raises(ValueError):
+            bad()
+
+
+def test_ai_analysis_belongs_to_the_user_who_started_it(env, monkeypatch):
+    class Task:
+        def __init__(self, state, completed=True):
+            self.state, self.completed = state, completed
+
+        def get_state(self):
+            return self.state
+
+        def is_completed(self):
+            return self.completed
+
+    mine = {'owner': 'finance@example.test', 'text': 'secret figures', 'error': None, 'usage': None, 'finished': True}
+    monkeypatch.setattr(anvil.server, 'get_background_task', lambda task_id: Task(mine))
+    assert ai.fin_ai_poll('t')['text'] == 'secret figures'
+    mine['owner'] = 'someone.else@example.test'
+    with pytest.raises(anvil.server.PermissionDenied):
+        ai.fin_ai_poll('t')
+    monkeypatch.setattr(anvil.server, 'get_background_task', lambda task_id: Task({}, completed=False))
+    assert ai.fin_ai_poll('t') == {'done': False, 'text': '', 'error': None, 'usage': None}
+    monkeypatch.setattr(anvil.server, 'get_background_task', lambda task_id: Task({'owner': 'finance@example.test', 'text': 'partial'}, completed=True))
+    assert 'could not be completed' in ai.fin_ai_poll('t')['error']
+    anvil.users.logout()
+    with pytest.raises(anvil.server.PermissionDenied):
+        ai.fin_ai_start('summary')
+

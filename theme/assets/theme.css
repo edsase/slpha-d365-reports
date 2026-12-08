@@ -446,3 +446,11 @@ button:focus-visible,a:focus-visible {outline:3px solid var(--blank-primary)!imp
   .login-card {padding: 24px;}
   .login-logo {width: 112px; height: 112px;}
 }
+
+/* Finance reporting workspace */
+.anvil-role-section-title {font-size:15px; font-weight:650; color: var(--blank-primary-dark); margin:18px 0 6px; display:block}
+.anvil-role-check-title {font-weight:650; display:block}
+.report-block {background:white; border:1px solid var(--blank-border); border-radius:8px; padding:14px 18px 10px; margin-bottom:18px; overflow-x:auto}
+.point-row {display:grid; grid-template-columns:110px 1fr; gap:14px; padding:10px 0; border-bottom:1px solid var(--blank-border)}
+.check-row {display:grid; grid-template-columns:90px 1fr; gap:14px; padding:12px 16px; margin-bottom:8px; background:white; border:1px solid var(--blank-border); border-left:4px solid var(--blank-primary); border-radius:6px}
+.map-row {display:grid; grid-template-columns:110px 2fr 1.5fr 1.5fr; gap:14px; align-items:center; padding:8px 14px; background:white; border-bottom:1px solid var(--blank-border)}

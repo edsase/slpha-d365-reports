@@ -1,5 +1,22 @@
 allow_embedding: false
 db_schema:
+  bc_account_map:
+    client: none
+    columns:
+    - admin_ui: {}
+      name: group
+      type: string
+    - admin_ui: {}
+      name: account_no
+      type: string
+    - admin_ui: {}
+      name: label
+      type: string
+    - admin_ui: {}
+      name: confirmed
+      type: bool
+    server: full
+    title: bc_account_map
   bc_finance_rows:
     client: none
     columns:
@@ -17,6 +34,20 @@ db_schema:
       type: simpleObject
     server: full
     title: bc_finance_rows
+  bc_ledger_cache:
+    client: none
+    columns:
+    - admin_ui: {}
+      name: job_id
+      type: string
+    - admin_ui: {}
+      name: company
+      type: string
+    - admin_ui: {}
+      name: data
+      type: media
+    server: full
+    title: bc_ledger_cache
   bc_sync_chunks:
     client: none
     columns:
@@ -253,6 +284,9 @@ scheduled_tasks:
     every: hour
     n: 1
 secrets:
+  anthropic_api_key:
+    type: secret
+    value: {6YFMZ4MBBDX2E6SH: ''}
   bc_sync_worker_token:
     type: secret
     value:
