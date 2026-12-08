@@ -304,15 +304,15 @@ secrets:
   pbi_report_id:
     type: secret
     value:
-      6YFMZ4MBBDX2E6SH: {? '' : pvzNY8MGTagsYBWNafPg+0ggFwVRWomskMlSRdWuDR2+vzdcB/NT5lRA31MggBBozE9a/Oe3rIOlTNvL89E7IkFGXngVxr0vRa0nYHHXdbNzXCsDjw7/WMpS5w2IsFRfCnzwP9dtTIEOOu8Q0HdFgjcmvhbt0EPlgzEQkntWlAJWYLCdVuuXJanZRxNoOLXpCDq+wElbriSKfWkTrLLPrF2fr/QvzUo5cm62NwldU05PGQ==}
+      6YFMZ4MBBDX2E6SH: {? '' : BJ5EznycFb1LXAONSBu1zCkDbOVeefEZruZSs/HWbYKLUUyo9TCDlLrYQapa5e4u1oHY97kogIj5ubkpSh9Xe1fzLHeYL3xE4bRAr9QOvz3h463kbyE7lTyvsCcnyxs+pg/fsjbJllygqpnxJ0ttxRmgte7thZmVonxWOL4zXfNjWxT2CpCmLHjpGxKjQHGFjohKRhCLnJPOj0gdU7HLjKxk/0g0K2RYk9wd+gjCYQptRA==}
   pbi_tenant_id:
     type: secret
     value:
-      6YFMZ4MBBDX2E6SH: {? '' : SkijezFWdI7MQmBjBAVkHpZ+Q8BUaCV/rdw+NJ1lgf3diYJ1OdfpbDdSS2xTm3BUKoP/U5EBtXT7z8GomY56DRl+dxNKVLg2y4itG6Lx+/4O42eRrE6l7ox79774rq8tJYftMuu/YbHoqFiwnqDGSK9jUsn+MIizeD6coQVufOBX/NqZ2WA6s2zBBTAcenXPsX9bfDN4fA/VmmnhC6L0OrgxjsBxenTWTRRcQ+a3dOObPw==}
+      6YFMZ4MBBDX2E6SH: {? '' : 3otZsrQndc1At5BKEiUgnp9YRrRjOHlNm9Cmfn8bs0nPn+a276bF1yy7eB6mqsJrUkM1W6AwQ+Aw/MysCdRza4/6VG74YHQDMIm3pLn9q17VEjiZxqOUjo8GdJOHU6cXiy30DPNWHXmD+GLnaAHWC3xGCttakr1921LTGncdwubBu59G2AinFqISPkYpJBL0xu1ia+4+n8mW9A4Fnn+TjRFn59TcvIB06boIKtsLrvaVLQ==}
   pbi_workspace_id:
     type: secret
     value:
-      6YFMZ4MBBDX2E6SH: {? '' : O+tJyUNp2sZwumwzHI+Cor8qk16sGZfK44Pavty21F57HZ/FjU6KsjpapR3/Y6IpdJeNXmiWfCAMYcIG8Rp6YffBWY1LOBNTyQlwP/oVksvXM1uR65eBdy9wESYOWRmh4hTGA8x1KDEM8l5y7DTBxF7TQa1gaG+/IG9tzPlr2ThgpK/P7x/afhI8wDWRZQKI5j3JTnHRnJIM3YxBj+gNG/gykoJOazo9Va8AL6lB7r8EhlXm9g==}
+      6YFMZ4MBBDX2E6SH: {? '' : Jtag1VUg09YWxSV7Q1NRXc8nKOpyANoJCUSZ0K/b4r76qmMUbTPWDm+YXy5odQLJlzjsh/QEothkU6IrYcuOQSE3pL3g0qvg/Wjs9pC+NoLIZbgSWvxxcCxj03uhcoSqlwNY2NEd96cfiLqXuZILJO3M9UYKa46e2YtTkwZciaCZQemEPQAvU2QrEGuftMnhklVU74clVXodUl/ZOU8BBAsxc77VTYRl755sZpnyizLs9D2eNg==}
 services:
 - client_config: {enable_v2: true}
   server_config: {}
