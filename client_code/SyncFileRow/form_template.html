@@ -1,1 +1,9 @@
-<anvil-form container="DataRowPanel"><anvil-component type="Label" container:column="company" bind:text="self.item['company']"></anvil-component><anvil-component type="Label" container:column="dataset" bind:text="self.item['dataset']"></anvil-component><anvil-component type="Label" container:column="partition" bind:text="self.item['partition']"></anvil-component><anvil-component type="Label" container:column="rows" bind:text="self.item['rows']"></anvil-component><anvil-component type="Label" container:column="operation" bind:text="self.item['operation']"></anvil-component><anvil-component type="Label" container:column="verified" bind:text="self.item['verified']"></anvil-component><anvil-component type="Label" container:column="reconciled" bind:text="self.item['reconciled']"></anvil-component></anvil-form>
+<anvil-form container="DataRowPanel">
+  <anvil-component type="Label" bind:text="self.item['company']" container:column="company"></anvil-component>
+  <anvil-component type="Label" bind:text="self.item['dataset']" container:column="dataset"></anvil-component>
+  <anvil-component type="Label" bind:text="self.item['partition']" container:column="partition"></anvil-component>
+  <anvil-component type="Label" bind:text="self.item['rows']" container:column="rows"></anvil-component>
+  <anvil-component type="Label" bind:text="self.item['operation']" container:column="operation"></anvil-component>
+  <anvil-component type="Label" bind:text="self.item['verified']" container:column="verified"></anvil-component>
+  <anvil-component type="Label" bind:text="self.item['reconciled']" container:column="reconciled"></anvil-component>
+</anvil-form>

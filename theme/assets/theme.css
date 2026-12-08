@@ -1,4 +1,9 @@
 :root {
+  --brand-yellow: %color:Brand Yellow%;
+  --brand-blue: %color:Brand Blue%;
+  --sidebar-bg: %color:Sidebar%;
+  --sidebar-text: %color:Sidebar Text%;
+  --sidebar-hover: %color:Sidebar Hover%;
   --blank-bg: %color:Background%;
   --blank-surface: %color:Surface%;
   --blank-text: %color:Text%;
@@ -346,41 +351,41 @@ textarea.anvil-text-area:disabled,
 .anvil-notification-message {
   font-size: inherit;
 }
-.workspace {display:flex; min-height:100vh; background:#f3f6f8}
-.sidebar {width:238px; flex-shrink:0; background:#102d40; color:#dbe8ef; padding:32px 18px; position:sticky; top:0; height:100vh}
+.workspace {display:flex; min-height:100vh; background:var(--blank-bg)}
+.sidebar {width:238px; flex-shrink:0; background:var(--sidebar-bg); color:var(--sidebar-text); padding:32px 18px; position:sticky; top:0; height:100vh}
 .brand {font-size:29px; font-weight:750; letter-spacing:2px; padding:0 16px 35px}
-.brand span {display:block; font-size:10px; letter-spacing:1.8px; color:#87bfc1; margin-top:8px}
+.brand span {display:block; font-size:10px; letter-spacing:1.8px; color:var(--brand-yellow); margin-top:8px}
 .sidebar nav .anvil-button {display:block; margin:5px 0}
-.sidebar nav button {background:transparent; color:#dbe8ef; justify-content:flex-start; width:100%; font-size:14px; font-weight:500}
-.sidebar nav button:hover,.sidebar nav button:focus {background:#22475a}
-.sidebar-foot {margin:60px 16px 0; font-size:12px; line-height:1.8; color:#95aebb}
+.sidebar nav button {background:transparent; color:var(--sidebar-text); justify-content:flex-start; width:100%; font-size:14px; font-weight:500}
+.sidebar nav button:hover,.sidebar nav button:focus {background:var(--sidebar-hover)}
+.sidebar-foot {margin:60px 16px 0; font-size:12px; line-height:1.8; color:var(--sidebar-text)}
 .workspace-body {flex:1; min-width:0}
-.workspace-header {display:flex; align-items:center; gap:18px; padding:16px 32px; background:white; border-bottom:1px solid #dce5ea; position:sticky; top:0; z-index:5}
+.workspace-header {display:flex; align-items:center; gap:18px; padding:16px 32px; background:white; border-bottom:1px solid var(--blank-border); position:sticky; top:0; z-index:5}
 .context-fields {display:flex; flex:1; gap:12px; flex-wrap:wrap}
 .context-fields > * {min-width:150px}
-.freshness {padding:8px 32px; background:#e8f0f2; font-size:11px; color:#536b79}
+.freshness {padding:8px 32px; background:var(--blank-surface-muted); font-size:11px; color:var(--blank-muted)}
 .workspace-main {padding:32px; max-width:1550px; margin:auto}
-.workspace-main .anvil-role-h1 {font-size:30px; color:#102d40; letter-spacing:-.7px}
+.workspace-main .anvil-role-h1 {font-size:30px; color:var(--sidebar-bg); letter-spacing:-.7px}
 .workspace-main .anvil-role-lede {font-size:14px; margin-bottom:20px}
-.anvil-role-notice {background:#edf3f5; border-left:3px solid #368b8c; padding:12px 16px; color:#365765; font-size:13px; margin:16px 0 26px}
+.anvil-role-notice {background:var(--blank-surface-muted); border-left:3px solid var(--blank-primary); padding:12px 16px; color:var(--blank-primary-dark); font-size:13px; margin:16px 0 26px}
 .section-heading {display:flex; justify-content:space-between; align-items:center; margin:22px 0 12px}
-h2 {font-size:17px; color:#102d40; font-weight:650}
-h3 {font-size:15px; font-weight:650; color:#244556}
-.section-heading span {font-size:12px; color:#718592}
+h2 {font-size:17px; color:var(--sidebar-bg); font-weight:650}
+h3 {font-size:15px; font-weight:650; color:var(--blank-primary-dark)}
+.section-heading span {font-size:12px; color:var(--blank-muted)}
 .anvil-role-metric-grid > div {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px}
-.metric {background:white; border:1px solid #dce5ea; border-radius:8px; padding:19px 22px; min-height:125px}
-.metric .anvil-role-eyebrow {text-transform:none; letter-spacing:0; font-size:12px; color:#637986}
-.anvil-role-metric-value {font-size:29px; font-weight:650; color:#143f51; font-variant-numeric:tabular-nums}
-.anvil-role-muted {font-size:11px; color:#83939d}
+.metric {background:white; border:1px solid var(--blank-border); border-radius:8px; padding:19px 22px; min-height:125px}
+.metric .anvil-role-eyebrow {text-transform:none; letter-spacing:0; font-size:12px; color:var(--blank-muted)}
+.anvil-role-metric-value {font-size:29px; font-weight:650; color:var(--blank-primary-dark); font-variant-numeric:tabular-nums}
+.anvil-role-muted {font-size:11px; color:var(--blank-muted)}
 .chart-grid {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px; margin:24px 0}
-.chart-card,.commentary {background:white; border:1px solid #dce5ea; border-radius:8px; padding:20px 24px; margin-bottom:16px}
+.chart-card,.commentary {background:white; border:1px solid var(--blank-border); border-radius:8px; padding:20px 24px; margin-bottom:16px}
 .chart-card h3 {margin-top:0}
 .filter-bar {display:flex; flex-wrap:wrap; gap:10px; margin:24px 0}
-.report-row {display:grid; grid-template-columns:2fr 1fr 1fr 1fr; gap:16px; padding:14px 18px; border-bottom:1px solid #e2e9ed; background:white; font-variant-numeric:tabular-nums}
-.table-head {background:#e7eef2; font-size:12px; font-weight:650}
+.report-row {display:grid; grid-template-columns:2fr 1fr 1fr 1fr; gap:16px; padding:14px 18px; border-bottom:1px solid var(--blank-border); background:white; font-variant-numeric:tabular-nums}
+.table-head {background:var(--blank-surface-muted); font-size:12px; font-weight:650}
 .pagination {display:flex; gap:12px; align-items:center; margin-top:16px}
-footer {padding:28px 32px; font-size:11px; color:#8495a0}
-button:focus-visible,a:focus-visible {outline:3px solid #32a6a6!important; outline-offset:3px}
+footer {padding:28px 32px; font-size:11px; color:var(--blank-muted)}
+button:focus-visible,a:focus-visible {outline:3px solid var(--blank-primary)!important; outline-offset:3px}
 @media(max-width:1100px) {.sidebar{width:195px;padding:24px 10px}.workspace-main{padding:22px}.context-fields>*{min-width:120px}.workspace-header{padding:12px 20px}}
 @media(max-width:760px) {.workspace{display:block}.sidebar{width:auto;height:auto;position:static}.brand{padding-bottom:12px}.sidebar nav{display:flex;flex-wrap:wrap}.sidebar-foot{display:none}.workspace-header{position:static;flex-wrap:wrap}.chart-grid{grid-template-columns:1fr}.anvil-role-metric-grid>div{grid-template-columns:repeat(2,minmax(0,1fr))}.section-heading{display:block}.report-row{gap:8px;padding:12px 8px;font-size:12px}}
 @media(max-width:430px){.anvil-role-metric-grid>div{grid-template-columns:1fr}.workspace-main{padding:16px}.pagination{flex-wrap:wrap}}
@@ -400,7 +405,7 @@ button:focus-visible,a:focus-visible {outline:3px solid #32a6a6!important; outli
   background: var(--blank-surface);
   border: 1px solid var(--blank-border);
   border-radius: 12px;
-  box-shadow: 0 12px 36px rgba(16, 45, 64, 0.08);
+  box-shadow: 0 12px 36px rgba(18, 62, 33, 0.10);
 }
 .login-card h1 {font-size: 28px; color: var(--blank-primary-dark); margin: 12px 0;}
 .login-card p {color: var(--blank-muted); font-size: 14px;}
@@ -412,3 +417,32 @@ button:focus-visible,a:focus-visible {outline:3px solid #32a6a6!important; outli
 .sync-totals {padding: 12px; margin: 8px 0; border: 1px solid var(--blank-border); border-radius: 6px;}
 .sync-totals summary {cursor: pointer; color: var(--blank-primary);}
 .sync-totals summary:focus-visible {outline: 3px solid var(--blank-focus-ring);}
+
+/* SLPHA identity, drawn from the supplied crest. */
+.brand {padding: 0 8px 26px; font-size: 22px; letter-spacing: 1px;}
+.brand-logo {display: block; width: 108px; height: 108px; object-fit: contain; background: white; border-radius: 50%; padding: 4px; margin: 0 auto 18px;}
+.brand-name {text-align: center;}
+.brand span {font-size: 10px; line-height: 1.6; letter-spacing: 1.3px;}
+.sidebar {border-right: 3px solid var(--brand-yellow);}
+.sidebar nav button {border-left: 3px solid transparent; border-radius: 6px;}
+.sidebar nav button:hover, .sidebar nav button:focus {border-left-color: var(--brand-yellow);}
+.workspace-header {border-top: 4px solid var(--blank-primary);}
+.metric {border-top: 3px solid var(--blank-primary);}
+.metric:nth-child(2) {border-top-color: var(--brand-blue);}
+.chart-card {box-shadow: 0 3px 12px rgba(18, 62, 33, 0.035);}
+.login-card {border-top: 5px solid var(--blank-primary); padding: 32px 36px;}
+.login-logo {display: block; width: 132px; height: 132px; object-fit: contain; margin: 0 auto 24px;}
+.login-identity {text-align: center; border-bottom: 3px solid var(--brand-yellow); padding-bottom: 16px; margin-bottom: 22px;}
+.login-identity h1 {font-size: 26px; margin-bottom: 6px;}
+.login-identity p {font-size: 13px; margin: 0; line-height: 1.6;}
+.table-head {color: var(--blank-primary-dark); border-bottom: 2px solid var(--blank-primary);}
+@media (max-width: 760px) {
+  .brand {display: flex; align-items: center; gap: 16px; padding: 0 8px 14px;}
+  .brand-logo {width: 64px; height: 64px; margin: 0;}
+  .brand-name {text-align: left;}
+  .sidebar {border-right: 0; border-bottom: 3px solid var(--brand-yellow);}
+}
+@media (max-width: 430px) {
+  .login-card {padding: 24px;}
+  .login-logo {width: 112px; height: 112px;}
+}

@@ -138,8 +138,13 @@ class Form1(Form1Template):
         self.notice.text = result.get('message', '')
         for name in ('trend', 'budget', 'departments', 'ageing'):
             chart = getattr(self, name)
-            chart.data = result.get('charts', {}).get(name, []) if result['state'] == 'ready' else []
-            chart.layout = {'paper_bgcolor':'#ffffff','plot_bgcolor':'#ffffff','font':{'color':'#637482'}, 'margin':{'l':45,'r':15,'t':20,'b':35}, 'annotations': [] if chart.data else [{'text':'Awaiting validated reporting data','showarrow':False,'xref':'paper','yref':'paper','x':0.5,'y':0.5}]}
+            traces = result.get('charts', {}).get(name, []) if result['state'] == 'ready' else []
+            if name == 'trend':
+                for trace in traces:
+                    if trace.get('type') == 'bar':
+                        trace.setdefault('marker', {})['color'] = ['#176b2c', '#243db5']
+            chart.data = traces
+            chart.layout = {'paper_bgcolor':'#ffffff','plot_bgcolor':'#ffffff','font':{'color':'#59695f'}, 'margin':{'l':45,'r':15,'t':20,'b':35}, 'annotations': [] if chart.data else [{'text':'Awaiting validated reporting data','showarrow':False,'xref':'paper','yref':'paper','x':0.5,'y':0.5}]}
         self.commentary.text = result.get('commentary', 'Management commentary awaits an authorized AI service and reporting snapshot.')
         if result['state'] == 'ready':
             self.snapshot = result['snapshot']

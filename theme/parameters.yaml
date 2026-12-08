@@ -1,17 +1,22 @@
 color_scheme:
   colors:
-  - {color: '#102d40', name: Primary}
-  - {color: '#f7f8fa', name: Background}
+  - {color: '#176b2c', name: Primary}
+  - {color: '#f5f7f3', name: Background}
   - {color: '#ffffff', name: Surface}
-  - {color: '#1d2430', name: Text}
-  - {color: '#667085', name: Muted}
-  - {color: '#d8dee8', name: Border}
-  - {color: '#0e4254', name: Primary Dark}
-  - {color: 'rgba(23, 107, 135, 0.18)', name: Focus Ring}
+  - {color: '#17241b', name: Text}
+  - {color: '#59695f', name: Muted}
+  - {color: '#d8e1d7', name: Border}
+  - {color: '#123e21', name: Primary Dark}
+  - {color: 'rgba(23, 107, 44, 0.20)', name: Focus Ring}
   - {color: '#ffffff', name: Control Background}
-  - {color: '#f9fbfc', name: Control Background Hover}
-  - {color: '#eef2f6', name: Control Disabled}
-  - {color: '#eef5f7', name: Surface Muted}
+  - {color: '#f8faf5', name: Control Background Hover}
+  - {color: '#edf1e9', name: Control Disabled}
+  - {color: '#eff5e9', name: Surface Muted}
+  - {color: '#ffff00', name: Brand Yellow}
+  - {color: '#243db5', name: Brand Blue}
+  - {color: '#123e21', name: Sidebar}
+  - {color: '#e8f1df', name: Sidebar Text}
+  - {color: '#245d32', name: Sidebar Hover}
 roles:
 - components: [Button]
   name: secondary-button

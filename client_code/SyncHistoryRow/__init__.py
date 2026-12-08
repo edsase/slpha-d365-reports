@@ -1,11 +1,12 @@
 from anvil import *
+import anvil.server
 from ._anvil_designer import SyncHistoryRowTemplate
 from ..SyncJobDetail import SyncJobDetail
 
 class SyncHistoryRow(SyncHistoryRowTemplate):
     def __init__(self, **properties):
         super().__init__(**properties)
-        self.status.foreground = {'completed':'#1d775b','failed':'#a33c32','verifying':'#15647a'}.get(self.item['status'], '#536b79')
+        self.status.foreground = {'completed':'#176b2c','failed':'#a33c32','verifying':'#243db5'}.get(self.item['status'], '#59695f')
 
     @handle('requested_at','click')
     def open_detail(self, **event_args):

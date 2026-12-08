@@ -1,4 +1,5 @@
 from anvil import *
+import anvil.server
 from ._anvil_designer import SyncRefreshTemplate
 from .. import SyncUI
 from ..SyncJobDetail import SyncJobDetail
@@ -32,7 +33,7 @@ class SyncRefresh(SyncRefreshTemplate):
         self.message.text = '' if status['initialized'] else 'Sync has not been initialized.'
         self.initialize.visible = status.get('can_initialize', False)
         self.worker.text = 'Online' if status['worker_online'] else 'Offline — requests will wait in the queue'
-        self.worker.foreground = '#1d775b' if status['worker_online'] else '#637482'
+        self.worker.foreground = '#176b2c' if status['worker_online'] else '#59695f'
         self.seen.text = 'Worker last seen · ' + SyncUI.utc(status['worker_seen_at'])
         job = status['active'] or status['recent']
         self.active = bool(status['active'])
@@ -48,8 +49,8 @@ class SyncRefresh(SyncRefreshTemplate):
             self.progress.text = '{} / {} {} · Uploaded {} / {} · Verified {} / {} files'.format(completed, total, units, SyncUI.size(job['bytes_uploaded']), SyncUI.size(job['bytes_total']), job['files_verified'], job['files_total'])
             self.timing.text = '{} · Trigger {} · Started {}'.format(SyncUI.elapsed(job['started_at'], job['finished_at']), job['trigger'], SyncUI.utc(job['started_at']))
         percent = min(100, 100 * completed / total) if total else 0
-        self.progress_plot.data = [{'type':'bar', 'orientation':'h', 'y':['Progress'], 'x':[percent], 'marker':{'color':'#267d87'}, 'hovertemplate':'%{x:.1f}%<extra></extra>'}]
-        self.progress_plot.layout = {'margin':{'l':10,'r':10,'t':5,'b':25}, 'xaxis':{'range':[0,100],'ticksuffix':'%'}, 'yaxis':{'visible':False}, 'paper_bgcolor':'white', 'plot_bgcolor':'#edf3f5'}
+        self.progress_plot.data = [{'type':'bar', 'orientation':'h', 'y':['Progress'], 'x':[percent], 'marker':{'color':'#176b2c'}, 'hovertemplate':'%{x:.1f}%<extra></extra>'}]
+        self.progress_plot.layout = {'margin':{'l':10,'r':10,'t':5,'b':25}, 'xaxis':{'range':[0,100],'ticksuffix':'%'}, 'yaxis':{'visible':False}, 'paper_bgcolor':'white', 'plot_bgcolor':'#eff5e9'}
         latest = status['latest']
         self.latest_id = latest['job_id'] if latest else None
         self.latest.text = 'Last successful upload · ' + SyncUI.utc(latest['finished_at'] if latest else None)

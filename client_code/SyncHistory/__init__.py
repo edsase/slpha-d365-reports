@@ -1,4 +1,5 @@
 from anvil import *
+import anvil.server
 from ._anvil_designer import SyncHistoryTemplate
 from .. import SyncUI
 

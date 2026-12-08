@@ -238,7 +238,7 @@ db_schema:
     indexes: []
     server: full
     title: Users
-metadata: {description: Sierra Leone Ports and Harbours Authority D365 reports for Finance, title: SLPHA - D365 - Reports}
+metadata: {description: Sierra Leone Ports and Harbours Authority D365 reports for Finance, logo_img: 'asset:slpha-logo.jpeg', title: SLPHA - D365 - Reports}
 name: SLPHA - D365 - Reports
 package_name: SLPHA___D365___Reports
 runtime_options:
@@ -256,7 +256,7 @@ secrets:
   bc_sync_worker_token:
     type: secret
     value:
-      6YFMZ4MBBDX2E6SH: {? '' : KKCTi1cgqcwnEH0S22Ql3gBSiohCbuBzRcDsaNJMG2cj+Q/1Kv1W20+P9EVTfWe2T7MVheoqZXfUHFMghWoSxqBw6dFBvjcoY1DgI8363CQfRuZ9rm455XWROcHnGZbjIxpIT0U0ev9CPhU6JLCY1RlM5CSzgbiax8HC7RnuUrGxgMIFDETebM/+xLpQyA1quzKmPQsVywAht+JRjoZRWXyC6kVDFrF9KU5t1cy5bqKdIR0lCGcnQny060GDkCWE7GyAzenmbKVKljn9opOydXV055FjsQ==}
+      6YFMZ4MBBDX2E6SH: {? '' : ZacTuK2N3OIK2X+1pqjgoF1RKCUBUuEaXuMpN3vWhKZKCsGOXCXGj7KFoWi9D+E5SmMyfV+noBXCUY6vJnMjWono+x7GWDBURxfOHKrwD50B7ldxHJq/dm+NvxeBhOFxq0CIHKw4Yrvjxj6tSgaAWPzb89E4/NwlO1mSn3saIhFVpuIyx1hknqWWOboyJeK9hNJwEkV9qM0laKdM+ZtiR9Yzau9KmQr2fFtqQURK3i/CFmZQB6sLL+k6WWye0RXODC3TNTYWzSrJAv+L}
 services:
 - client_config: {enable_v2: true}
   server_config: {}
