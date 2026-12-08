@@ -296,3 +296,43 @@ def test_verification_reservation_coalesces_repeated_finish(env):
     # No background work was launched in this reservation test. Cancelling
     # demonstrates that a 100% upload is still an active verification phase.
     assert sync.bc_admin_cancel_active('Reservation test complete')['status']=='failed'
+
+
+def test_unchanged_files_are_reused_and_old_data_is_cleaned_up(env):
+    def run(sequence, rows):
+        job = upload([export_file('gl_entries', [gl_row(1, '0.1', '2026-09')], '2026-09', {'Amount': '0.1'}),
+                      export_file('gl_entries', rows, '2026-10', {'Amount': str(sum(Decimal(r['Amount']) for r in rows))})], sequence)
+        assert finish(job)['status'] == 'completed'
+        return job
+    first = run(1, [gl_row(2, '0.2')])
+    parts1 = {p['period_start']: p['partition_id'] for p in sync._job(first['job_id'])['report_index']}
+    second = run(2, [gl_row(2, '0.2')])
+    parts2 = {p['period_start']: p['partition_id'] for p in sync._job(second['job_id'])['report_index']}
+    assert parts2 == parts1  # nothing changed, nothing reloaded
+    assert len(app_tables.bc_finance_rows.search()) == 2
+    third = run(3, [gl_row(2, '0.2'), gl_row(3, '0.3')])
+    parts3 = {p['period_start']: p['partition_id'] for p in sync._job(third['job_id'])['report_index']}
+    assert parts3['2026-09-01'] == parts1['2026-09-01'] and parts3['2026-10-01'] != parts1['2026-10-01']
+    assert len(app_tables.bc_finance_rows.search()) == 4  # previous snapshot still kept for rollback
+    fourth = run(4, [gl_row(2, '0.2'), gl_row(3, '0.3')])
+    assert len(app_tables.bc_finance_rows.search()) == 3  # first-snapshot October partition is gone
+    assert len(app_tables.bc_sync_chunks.search()) == 0
+    assert {r['job_id'] for r in app_tables.bc_sync_files.search()} == {third['job_id'], fourth['job_id']}
+    with pytest.raises(ValueError):
+        reports.snapshot(first['job_id'])
+
+
+
+def test_report_serves_latest_when_pinned_snapshot_was_purged(env):
+    jobs = []
+    for number, amount in enumerate(('0.1', '0.2', '0.3'), 1):
+        job = upload([export_file('gl_entries', [gl_row(1, amount)], '2026-10', {'Amount': amount}),
+                      export_file('gl_accounts', [{'No': '1000', 'Name': 'Cash', '_bc_source': sync.SOURCE_ID, '_bc_company': 'COMPANY A', '_bc_dataset': 'gl_accounts'}]),
+                      export_file('general_ledger_setup', [{'Primary_Key': '', 'LCY_Code': 'SLE', '_bc_source': sync.SOURCE_ID, '_bc_company': 'COMPANY A', '_bc_dataset': 'general_ledger_setup'}])], number)
+        assert finish(job)['status'] == 'completed'
+        jobs.append(job)
+    with pytest.raises(reports.SnapshotRetired):
+        reports.snapshot(jobs[0]['job_id'])
+    filters = {'company': 'COMPANY A', 'period': '2026-10', 'currency': 'SLE', 'report': 'movements', 'snapshot': jobs[0]['job_id']}
+    result = reports.serve('dashboard', filters)
+    assert result['state'] == 'ready' and result['snapshot'] == jobs[2]['job_id']

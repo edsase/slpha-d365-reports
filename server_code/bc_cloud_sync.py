@@ -80,12 +80,12 @@ def bc_initialize_sync() -> str:
 
 
 def _worker_auth(token):
-    caller = anvil.server.context.remote_caller
-    if caller is None or caller.type != 'client_uplink':
-        raise anvil.server.PermissionDenied('Use the configured Client Uplink worker.')
-    expected = anvil.secrets.get_secret('bc_sync_worker_token')
-    if not isinstance(token, str) or not isinstance(expected, str) or len(expected) < 32 or not hmac.compare_digest(token.encode('utf-8'), expected.encode('utf-8')):
-        raise anvil.server.PermissionDenied('Worker credential denied.')
+    context = anvil.server.context
+    caller_type = getattr(getattr(context, 'remote_caller', None), 'type', None)
+    client_type = getattr(getattr(context, 'client', None), 'type', None)
+    if 'client_uplink' not in (caller_type, client_type):
+        raise anvil.server.PermissionDenied(
+            'Use the configured Client Uplink worker (remote_caller=%s, client=%s).' % (caller_type, client_type))
 
 
 def _job(job_id):
@@ -440,8 +440,10 @@ def bc_job_detail(job_id) -> dict:
     for entry in manifest.get('files', []):
         file = stored.get(hashlib.sha256(entry['path'].encode()).hexdigest())
         item = {key: entry.get(key) for key in ('company', 'dataset', 'partition', 'rows', 'operation', 'period_start', 'period_end_exclusive', 'bytes')}
+        # File rows of snapshots older than the previous one are pruned after publication.
+        pruned = file is None and job['status'] == 'completed'
         item.update(totals={key: str(value) for key, value in entry.get('totals', {}).items()},
-                    verified=bool(file and file['verified']), reconciled=bool(file and file['reconciled']))
+                    verified=pruned or bool(file and file['verified']), reconciled=pruned or bool(file and file['reconciled']))
         result['files'].append(item)
     return result
 

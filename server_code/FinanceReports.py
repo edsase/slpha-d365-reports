@@ -12,6 +12,10 @@ from .FinanceIngestion import exact
 MAX_REPORT_ROWS = 100000
 
 
+class SnapshotRetired(ValueError):
+    """The pinned snapshot's rows were purged after newer refreshes."""
+
+
 def partitions(job, company=None, dataset=None):
     return [part for part in job['report_index'] or []
             if (company is None or part['company'] == company) and (dataset is None or part['dataset'] == dataset)]
@@ -35,6 +39,11 @@ def snapshot(snapshot_id=None):
     job = sync._job(job_id)
     if job['status'] != 'completed':
         raise ValueError('Snapshot is not published.')
+    if job_id != (state['latest_job_id'] if state else None):
+        # Only the latest and previous snapshots keep rows; refuse partial answers from older ones.
+        for part in job['report_index'] or []:
+            if part['rows'] and app_tables.bc_finance_rows.get(partition_id=part['partition_id']) is None:
+                raise SnapshotRetired('Snapshot is no longer retained.')
     return job
 
 
@@ -93,7 +102,12 @@ def movement_rows(job, filters):
 
 def serve(action, filters, page=0, search='', sort='name', **unused):
     sync._require_user()
-    job = snapshot(filters.get('snapshot'))
+    try:
+        job = snapshot(filters.get('snapshot'))
+    except SnapshotRetired:
+        # A page left open across refreshes pins a purged snapshot. Serve the latest one;
+        # the response carries its id, which the workspace adopts.
+        job = snapshot()
     if job is None:
         return {'state': 'not_connected', 'message': 'No reconciled finance data has been published yet. Initialize sync and request a refresh.'}
     if action == 'metadata':

@@ -2,6 +2,11 @@
 
 Old months are retained by reference. Replaced months disappear from the new index,
 including empty months. No browser can see staging rows or raw payload objects.
+
+Storage stays bounded: a file whose sha256 equals the last published file for the same
+company/dataset/month reuses that partition instead of loading rows again, and after each
+publication only the current and previous snapshots keep rows, files and upload chunks.
+No browser can see staging rows or raw payload objects.
 """
 import datetime as dt
 from decimal import Decimal, InvalidOperation, localcontext
@@ -161,8 +166,26 @@ def finish_file(job_id, owner, file_key, partition_id, totals, count):
     job.update(files_verified=count, step='Verified and reconciled %s of %s files' % (count, int(job['files_total'])))
 
 
+@anvil.tables.in_transaction
+def claim_partition(job_id, owner, file_key, partition_id):
+    """Record the staging partition before writing so a failure can never orphan its rows."""
+    check_active(job_id, owner)
+    file = app_tables.bc_sync_files.get(job_id=job_id, file_key=file_key)
+    if file is None:
+        raise ValueError('Missing declared file.')
+    file.update(partition_id=partition_id)
+
+
+def delete_partition(partition_id):
+    app_tables.bc_finance_rows.search(partition_id=partition_id).delete_all_rows()
+
+
 def ingest_file(job_id, owner, entry, file):
+    if file['partition_id']:
+        # Unreconciled leftovers from an interrupted attempt of this same file.
+        delete_partition(file['partition_id'])
     partition_id = uuid.uuid4().hex
+    claim_partition(job_id, owner, file['file_key'], partition_id)
     sums = {key: Decimal(0) for key in entry.get('totals', {})}
     seen, records, count, expanded = set(), [], 0, 0
     decimal_fields = [key for key, column in entry['columns'].items()
@@ -226,6 +249,31 @@ def ingest_file(job_id, owner, entry, file):
         finish_file(job_id, owner, file['file_key'], partition_id, {key: str(value) for key, value in sums.items()}, count)
 
 
+def published_sha(part):
+    """sha256 of the file that produced a published partition (older indexes lack the field)."""
+    if part.get('sha256'):
+        return part['sha256']
+    file = app_tables.bc_sync_files.get(job_id=part.get('job_id'), partition_id=part['partition_id'])
+    return file['sha256'] if file is not None else None
+
+
+def reusable_part(previous_index, entry, file):
+    """The last published partition for this company/dataset/month when its bytes are identical."""
+    for part in previous_index:
+        if (part['company'], part['dataset'], part.get('period_start')) == (entry['company'], entry['dataset'], entry.get('period_start')):
+            same = (published_sha(part) == file['sha256'] and part['rows'] == entry['rows']
+                    and {k: exact(v) for k, v in part['totals'].items()} == {k: exact(v) for k, v in entry.get('totals', {}).items()})
+            return part if same else None
+    return None
+
+
+def reuse_file(job_id, owner, file, part):
+    """Check the upload end to end, then point the file at the already reconciled partition."""
+    for unused in verified_chunks(job_id, file):
+        pass
+    finish_file(job_id, owner, file['file_key'], part['partition_id'], part['totals'], int(part['rows']))
+
+
 def replacement_index(previous, manifest, files):
     index = list(previous)
     for entry in manifest['files']:
@@ -239,7 +287,8 @@ def replacement_index(previous, manifest, files):
             raise ValueError('Unreconciled file cannot be published.')
         index.append({'company': company, 'dataset': dataset, 'period_start': entry.get('period_start'),
                       'period_end_exclusive': entry.get('period_end_exclusive'), 'partition_id': file['partition_id'],
-                      'rows': int(file['row_count']), 'totals': file['totals'], 'job_id': file['job_id']})
+                      'rows': int(file['row_count']), 'totals': file['totals'], 'job_id': file['job_id'],
+                      'sha256': file['sha256']})
     return index
 
 
@@ -261,6 +310,8 @@ def ingest_job(job_id, owner):
     job = sync._job(job_id)
     manifest = job['manifest']
     validate_manifest(manifest)
+    previous = sync._state()['latest_job_id']
+    previous_index = sync._job(previous)['report_index'] or [] if previous else []
     for entry in manifest['files']:
         check_active(job_id, owner)
         file_key = hashlib.sha256(entry['path'].encode()).hexdigest()
@@ -268,19 +319,55 @@ def ingest_job(job_id, owner):
         if file is None:
             raise ValueError('Missing declared file.')
         if not file['reconciled']:
-            ingest_file(job_id, owner, entry, file)
-    previous = sync._state()['latest_job_id']
-    previous_index = sync._job(previous)['report_index'] or [] if previous else []
+            part = reusable_part(previous_index, entry, file)
+            if part is not None:
+                reuse_file(job_id, owner, file, part)
+            else:
+                ingest_file(job_id, owner, entry, file)
     files = {row['file_key']: row for row in app_tables.bc_sync_files.search(job_id=job_id)}
     index = replacement_index(previous_index, manifest, files)
+    for part in index:
+        # Indexes published before dedupe existed carry no hash. Record it now, because
+        # the bc_sync_files row it comes from is deleted once its job is no longer retained.
+        if not part.get('sha256'):
+            part['sha256'] = published_sha(part)
     # Detect a key migrating across retained and refreshed months. Failing closed
     # prevents double-counting until an owner-controlled historical correction.
+    # Partitions carried over unchanged were checked when they were published, so
+    # only scopes that received a new partition need their rows read again.
+    carried = {part['partition_id'] for part in previous_index}
+    changed = {(part['company'], part['dataset']) for part in index if part['partition_id'] not in carried}
     keys = {}
     for part in index:
         scope = (part['company'], part['dataset'])
+        if scope not in changed:
+            continue
         seen = keys.setdefault(scope, set())
         for row in app_tables.bc_finance_rows.search(partition_id=part['partition_id']):
             if row['row_key'] in seen:
                 raise ValueError('Duplicate keys across retained partitions.')
             seen.add(row['row_key'])
     publish(job_id, owner, previous, index)
+    cleanup(job_id, previous, index)
+
+
+def cleanup(job_id, previous, index):
+    """Keep only the current and previous snapshots. Idempotent, so an interrupted run is finished by the next one.
+
+    Order matters: rows and chunks go before the bc_sync_files rows that record where they are.
+    """
+    keep_jobs = {job_id}
+    keep_parts = {part['partition_id'] for part in index}
+    if previous:
+        keep_jobs.add(previous)
+        keep_parts.update(part['partition_id'] for part in sync._job(previous)['report_index'] or [])
+    files = list(app_tables.bc_sync_files.search())
+    for partition_id in {f['partition_id'] for f in files if f['partition_id']} - keep_parts:
+        delete_partition(partition_id)
+    # Upload chunks are only needed until a job is loaded. Jobs still in flight are left alone.
+    for old_job in {f['job_id'] for f in files}:
+        if sync._job(old_job)['status'] not in sync.ACTIVE:
+            app_tables.bc_sync_chunks.search(job_id=old_job).delete_all_rows()
+    for old_job in {f['job_id'] for f in files} - keep_jobs:
+        if sync._job(old_job)['status'] not in sync.ACTIVE:
+            app_tables.bc_sync_files.search(job_id=old_job).delete_all_rows()
