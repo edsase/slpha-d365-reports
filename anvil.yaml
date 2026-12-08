@@ -269,6 +269,10 @@ db_schema:
     indexes: []
     server: full
     title: Users
+dependencies:
+- dep_id: dep_e0it0u4kg26y5f
+  resolution_hints: {app_id: PIM3FL74MR27WJW5, name: Power BI Embedding, package_name: Power_BI_Embedding}
+  version: {branch: master}
 metadata: {description: Sierra Leone Ports and Harbours Authority D365 reports for Finance, logo_img: 'asset:slpha-logo.jpeg', title: SLPHA - D365 - Reports}
 name: SLPHA - D365 - Reports
 package_name: SLPHA___D365___Reports
