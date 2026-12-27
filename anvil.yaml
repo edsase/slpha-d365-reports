@@ -362,7 +362,7 @@ services:
         picture: {url: 'https://lh3.googleusercontent.com/a/ACg8ocLdgWU8wByb8sgIqDhmb1p9FiMhLkVfq39m2EjtVMbgSyYuixk=s64'}
       parents:
       - {id: 1UlVluZdnARkCAiRnK12KO2pBAR1ZGslU, isRoot: false, kind: drive#parentReference, parentLink: 'https://www.googleapis.com/drive/v2/files/1UlVluZdnARkCAiRnK12KO2pBAR1ZGslU', selfLink: 'https://www.googleapis.com/drive/v2/files/18bG-iayG0OH7J2U5aZRfVLzc5JKyFKU9/parents/1UlVluZdnARkCAiRnK12KO2pBAR1ZGslU'}
-      permission: roclient
+      permission: rwclient
       python_name: excel_latest
       quotaBytesUsed: '0'
       selfLink: https://www.googleapis.com/drive/v2/files/18bG-iayG0OH7J2U5aZRfVLzc5JKyFKU9
