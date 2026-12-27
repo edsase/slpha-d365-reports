@@ -294,6 +294,10 @@ secrets:
     type: secret
     value:
       6YFMZ4MBBDX2E6SH: {? '' : ZacTuK2N3OIK2X+1pqjgoF1RKCUBUuEaXuMpN3vWhKZKCsGOXCXGj7KFoWi9D+E5SmMyfV+noBXCUY6vJnMjWono+x7GWDBURxfOHKrwD50B7ldxHJq/dm+NvxeBhOFxq0CIHKw4Yrvjxj6tSgaAWPzb89E4/NwlO1mSn3saIhFVpuIyx1hknqWWOboyJeK9hNJwEkV9qM0laKdM+ZtiR9Yzau9KmQr2fFtqQURK3i/CFmZQB6sLL+k6WWye0RXODC3TNTYWzSrJAv+L}
+  excel_uplink_token:
+    type: secret
+    value:
+      6YFMZ4MBBDX2E6SH: {all: ziWLwRB0MFkB9NOhEtrDovx03MdkZNKhp0SGavGlIHOZzXMZYCoBAZJ/0OhM3+bS/u7nFyEXiNBuK4DAjC08zaJwuv26mkBhX3O1UNecTvotahbKKkDPBil/soSclVmWyl1LCGw9lV8GBwyN++p88rsB/87nXMvZQPFF3sFHs3EStGLsqBK8/uhFlb++bFe4fNme2xhbBIanNEeYsxNufOVZvnGy8cPO/QFIQpEuGbFEBtO5CeL2jY3FkvlxonyrdK4HzoQxZ/ZJsWTgMCohAOGB7LQ5E28HfUCnopQRXmB3AkgFrsUT4yy5bDOkPv5Tm1WnuuPkau94OIriDPmy0DWbGMzGQV1C4lyiBxS4tb3Oyc6td+44fKtWu9DgrXjVTbZCAg==}
   pbi_client_id:
     type: secret
     value:

@@ -1,4 +1,5 @@
 from ._anvil_designer import CheckRowTemplate
+import anvil.server
 import anvil.google.auth, anvil.google.drive
 from anvil.google.drive import app_files
 

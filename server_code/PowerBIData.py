@@ -1,24 +1,32 @@
 import anvil.google.auth, anvil.google.drive, anvil.google.mail
 from anvil.google.drive import app_files
-"""Raw data for the AI reports: the Excel workbooks (.xlsx / .xlsm) in the Google Drive app folder `excel_latest`.
+"""Raw data for the AI reports: the Excel workbooks on the device that runs `uplink/excel_uplink.py`.
 
-Every worksheet is one table (its first non-empty row is the header). Each table's date column is detected, and only the last three calendar months
-are kept before anything is sent to Claude. The three months end with the month of the latest record
-in the data (never later than today), so a data set that lags behind still gets a full window; the
-latest month may be incomplete. Tables with no date column (lookups such as charts of accounts) are
-kept whole. When the filtered data is still too large for one prompt it is summarised by month and
-category (sums of the numeric columns) before being truncated, and the prompt says so.
+The device connects to the app with an Anvil Uplink and serves its workbooks; this module pulls them
+from a background task. Every worksheet is one table (its first non-empty row is the header). The
+device drops rows older than the window while paging them out, so only the last three calendar months
+of dated tables travel over the uplink. Each table's date column is detected, and only the last three
+calendar months are kept. The three months end with the month of the latest record in the data (never
+later than today), so a data set that lags behind still gets a full window; the latest month may be
+incomplete. Tables with no date column (lookups such as charts of accounts) are kept whole. When the
+filtered data is still too large for one prompt it is summarised by month and category (sums of the
+numeric columns) before being truncated, and the prompt says so.
 
-Pure helpers (no Anvil calls except `read_folder`) so they can be tested with in-memory CSV text or workbooks.
+Pure helpers (no Anvil calls except `read_uplink`) so they can be tested with in-memory CSV text or a
+fake uplink.
 """
 import csv
 import datetime as dt
 import io
+import itertools
 import re
 
-FOLDER = 'excel_latest'
-WORKBOOK_SUFFIXES = ('.xlsx', '.xlsm')
-WORKBOOK_TYPES = ('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/vnd.ms-excel.sheet.macroEnabled.12')
+import anvil.secrets
+import anvil.server
+
+TOKEN_SECRET = 'excel_uplink_token'
+PAGE_ROWS = 5000
+MAX_ROWS_PER_TABLE = 300000   # most rows pulled from one worksheet
 WINDOW_MONTHS = 3
 CHAR_BUDGET = 400000          # about 100k tokens for all tables together
 REFERENCE_ROW_LIMIT = 300     # rows kept from a table with no date column
@@ -82,80 +90,78 @@ def build_table(records):
     return {'columns': columns, 'rows': rows}
 
 
-def _cell_text(value):
-    if value is None:
-        return ''
-    if isinstance(value, dt.datetime):
-        return value.date().isoformat() if value.time() == dt.time() else value.isoformat(sep=' ', timespec='seconds')
-    if isinstance(value, dt.date):
-        return value.isoformat()
-    if isinstance(value, bool):
-        return 'TRUE' if value else 'FALSE'
-    if isinstance(value, float):
-        return str(int(value)) if value == int(value) else ('%.6f' % value).rstrip('0').rstrip('.')
-    return str(value)
-
-
-def parse_workbook(raw):
-    """{sheet name: {'columns', 'rows'}} for the worksheets of an .xlsx/.xlsm file (cached formula values, empty sheets left out)."""
-    import openpyxl  # type: ignore
-    book = openpyxl.load_workbook(io.BytesIO(raw), read_only=True, data_only=True)
+def uplink_token():
     try:
-        sheets = {}
-        for sheet in book.worksheets:
-            table = build_table([_cell_text(c) for c in row] for row in sheet.iter_rows(values_only=True))
-            if table['columns'] and table['rows']:
-                sheets[sheet.title] = table
-        return sheets
-    finally:
-        book.close()
+        token = anvil.secrets.get_secret(TOKEN_SECRET)
+    except anvil.secrets.SecretError:
+        token = None
+    if not token:
+        raise NoDataError('The App Secret "%s" has no value yet. An administrator must set it (the same value as EXCEL_UPLINK_TOKEN on the uplink device).' % TOKEN_SECRET)
+    return token
 
 
-def _walk(folder):
-    """Every file in the folder and its sub-folders. Drive items are read like rows: item['title'], item['mimeType']."""
-    yield from folder.files
-    for sub in folder.folders:
-        yield from _walk(sub)
+def uplink_call(name, *args):
+    """Call a function served by the Excel uplink. Expected failures become NoDataError with a message safe to show."""
+    try:
+        reply = anvil.server.call(name, *args)
+    except anvil.server.NoServerFunctionError:
+        raise NoDataError('The Excel uplink is not connected. Start excel_uplink.py on the device that holds the Excel files.') from None
+    except (anvil.server.UplinkDisconnectedError, anvil.server.TimeoutError):
+        raise NoDataError('The Excel uplink disconnected or took too long to answer. Check that excel_uplink.py is still running on the device, then try again.') from None
+    return reply
 
 
-def _workbook_problem(item, raw):
-    """Why this Drive file cannot be read as an Excel workbook, or None when it can."""
-    title, kind = item['title'], item['mimeType'] or ''
-    if kind.startswith('application/vnd.google-apps.'):
-        return '"%s" is a native Google file (%s); upload it as an .xlsx file instead' % (title, kind.rsplit('.', 1)[-1])
-    if title.lower().endswith('.xls'):
-        return '"%s" is an old .xls file; save it as .xlsx' % title
-    if title.lower().endswith(WORKBOOK_SUFFIXES) or kind in WORKBOOK_TYPES or ('.' not in title and raw[:2] == b'PK'):
-        return None
-    return '"%s" is not an Excel workbook' % title
+def _iso(text):
+    return dt.date.fromisoformat(text)
 
 
-def read_folder(folder=None):
-    """{'file / sheet': parsed table} for every worksheet of every Excel workbook in the Drive folder (and its sub-folders)."""
-    import zipfile
-    from openpyxl.utils.exceptions import InvalidFileException  # type: ignore
-    folder = folder or app_files.excel_latest
-    tables, problems = {}, []
-    for item in _walk(folder):
-        raw = b'' if (item['mimeType'] or '').startswith('application/vnd.google-apps.') else item.get_bytes()
-        problem = _workbook_problem(item, raw)
-        if problem is None:
-            try:
-                sheets = parse_workbook(raw)
-            except (zipfile.BadZipFile, InvalidFileException, KeyError):
-                problem, sheets = '"%s" could not be opened as an Excel workbook' % item['title'], {}
-            if problem is None and not sheets:
-                problem = '"%s" has no worksheet with a header row and data' % item['title']
-            for sheet, table in sheets.items():
-                name = '%s / %s' % (item['title'], sheet)
-                while name in tables:
-                    name += '_'
-                tables[name] = table
-        if problem:
-            problems.append(problem)
-    if not tables:
-        raise NoDataError('No Excel data was found in the Google Drive folder "%s". %s' % (
-            FOLDER, ('Problems: ' + '; '.join(problems[:8]) + '.') if problems else 'The app sees no files in that folder (Drive folder id %s); check that it is the folder holding the workbooks.' % folder.id))
+def read_uplink(token=None, call=None, today=None):
+    """{'file / sheet': {'columns', 'rows', 'total', 'note'}} pulled from the uplink, rows older than the window already dropped.
+
+    `call(name, *args)` is the uplink transport (replaced in tests)."""
+    token = token or uplink_token()
+    transport = call or uplink_call
+    today = today or dt.date.today()
+
+    def call(name, *args):
+        reply = transport(name, *args)
+        if not isinstance(reply, dict):
+            raise NoDataError('The Excel uplink sent an unexpected reply.')
+        if not reply.get('ok'):
+            raise NoDataError(reply.get('message') or 'The Excel uplink could not answer the request.')
+        return reply
+
+    manifest = call('excel_uplink_manifest', token, today.isoformat())
+    entries = manifest.get('tables') or []
+    if not entries:
+        problems = manifest.get('skipped') or []
+        raise NoDataError('The Excel uplink is connected but has no Excel data to send. %s' % (
+            ('Problems: ' + '; '.join(problems[:8]) + '.') if problems else 'Check that its folder holds .xlsx or .xlsm workbooks.'))
+    chosen, latest = {}, []
+    for entry in entries:
+        usable = [c for c in entry['columns'] if c in (entry.get('date_columns') or {}) and not AUDIT_LIKE.search(c)]
+        if usable:
+            column = min(usable, key=lambda c: (_hint(c), entry['columns'].index(c)))
+            chosen[id(entry)] = column
+            latest.append(_iso(entry['date_columns'][column]))
+    since = window(max(latest))[0] if latest else None
+    tables = {}
+    for entry in entries:
+        column = chosen.get(id(entry))
+        rows, offset, note = [], 0, None
+        while offset is not None:
+            reply = call('excel_uplink_rows', token, entry['file'], entry['sheet'], offset, PAGE_ROWS, column, since.isoformat() if column and since else None)
+            rows += reply['rows']
+            offset = reply['next_offset']
+            if offset is not None and len(rows) >= MAX_ROWS_PER_TABLE:
+                note = 'Only the first %d rows were read from the device.' % len(rows)
+                break
+        name = '%s / %s' % (entry['file'], entry['sheet'])
+        while name in tables:
+            name += '_'
+        table = build_table(itertools.chain([entry['columns']], rows))
+        table.update(total=entry['rows'], note=note)
+        tables[name] = table
     return tables
 
 
@@ -284,7 +290,7 @@ def prepare(files, today=None):
     """Filter every table to the last three months. Returns {'tables', 'start', 'end', 'latest'}."""
     today = today or dt.date.today()
     if not files:
-        raise NoDataError('No Excel workbooks (.xlsx or .xlsm) with data were found in the Google Drive folder "%s".' % FOLDER)
+        raise NoDataError('The Excel uplink returned no tables.')
     dated = {}
     for name, table in files.items():
         spec = find_date_spec(table['columns'], table['rows'])
@@ -304,7 +310,7 @@ def prepare(files, today=None):
         else:
             rows = [r for r, d in zip(table['rows'], dates) if d and start <= d <= end]
             undated = sum(d is None for d in dates)
-        tables.append({'name': name, 'columns': table['columns'], 'rows': rows, 'total': len(table['rows']), 'spec': spec,
+        tables.append({'name': name, 'columns': table['columns'], 'rows': rows, 'total': table.get('total', len(table['rows'])), 'note': table.get('note'), 'spec': spec,
                        'undated': undated, 'aggregated': False, 'truncated': False,
                        'dates': [d for d in dates if d and start and end and start <= d <= end]})
     return {'tables': tables, 'start': start, 'end': end, 'latest': latest}
@@ -373,6 +379,8 @@ def render(table, start, end):
         if len(rows) > REFERENCE_ROW_LIMIT:
             rows = rows[:REFERENCE_ROW_LIMIT]
             notes.append('Only the first %d rows are shown.' % REFERENCE_ROW_LIMIT)
+    if table.get('note'):
+        notes.append(table['note'])
     if table['truncated']:
         notes.append('Cut to fit the size limit: only the first %d rows are shown.' % len(rows))
     return '\n'.join(['## ' + table['name'], info] + notes + ['', _csv_text(columns, rows)])
@@ -408,16 +416,16 @@ def context_text(prep, budget=CHAR_BUDGET):
     """The full prompt data block describing the last three months of the CSV data."""
     texts = fit(prep, budget)
     if prep['start']:
-        head = ['Source: Excel workbooks in the Google Drive folder "%s"; each table below is one worksheet.' % FOLDER,
+        head = ['Source: Excel workbooks served by the finance data uplink; each table below is one worksheet.',
                 'Analysis window: %s to %s, the last %d calendar months of data. Latest record date: %s. Rows outside the window were removed before analysis; the latest month may be incomplete.'
                 % (prep['start'].isoformat(), prep['end'].isoformat(), WINDOW_MONTHS, prep['latest'].isoformat())]
     else:
-        head = ['Source: Excel workbooks in the Google Drive folder "%s"; each table below is one worksheet.' % FOLDER,
+        head = ['Source: Excel workbooks served by the finance data uplink; each table below is one worksheet.',
                 'None of the tables has a readable date column, so no date filter could be applied.']
     return '\n'.join(head + [''] + [texts[t['name']] for t in prep['tables']])
 
 
 def load_context(today=None):
-    """Read the Drive folder and return (prompt text, prepared tables)."""
-    prep = prepare(read_folder(), today)
+    """Pull the data from the Excel uplink and return (prompt text, prepared tables)."""
+    prep = prepare(read_uplink(today=today), today)
     return context_text(prep), prep

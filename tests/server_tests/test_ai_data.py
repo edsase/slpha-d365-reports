@@ -1,4 +1,4 @@
-"""AI reports from the Excel files: the last-three-months filter and what is sent to Claude."""
+"""AI reports from the Excel uplink data: the last-three-months filter and what is sent to Claude."""
 import datetime as dt
 from types import SimpleNamespace
 
@@ -85,57 +85,78 @@ def test_large_tables_are_summarised_by_month_and_category_before_truncating():
     assert len(text) < full // 3
 
 
-def test_every_worksheet_of_an_excel_workbook_is_a_table_with_real_dates():
-    import io
-    import openpyxl
-    book = openpyxl.Workbook()
-    sheet = book.active
-    sheet.title = 'Income'
-    sheet.append([])                                    # leading blank row is skipped
-    sheet.append(['Posting Date', 'Dept', 'Amount'])
-    sheet.append([dt.datetime(2026, 8, 31), 'Marine', 9999])
-    sheet.append([dt.datetime(2026, 11, 3), 'Marine', 1250.5])
-    sheet.append([dt.datetime(2026, 12, 9, 14, 30), 'Estates', 80.0])
-    book.create_sheet('Empty')
-    out = io.BytesIO()
-    book.save(out)
-    tables = pbd.parse_workbook(out.getvalue())
-    assert list(tables) == ['Income']
-    assert tables['Income']['rows'][1] == {'Posting Date': '2026-11-03', 'Dept': 'Marine', 'Amount': '1250.5'}
-    assert tables['Income']['rows'][2]['Amount'] == '80'
-    prep = pbd.prepare({'a.xlsx / Income': tables['Income']}, TODAY)
-    assert [r['Amount'] for r in prep['tables'][0]['rows']] == ['1250.5', '80']
+class FakeDevice:
+    """Behaves like uplink/excel_uplink.py: a manifest and filtered, paged rows."""
+    def __init__(self, sheets, token='secret-token', skipped=()):
+        self.sheets, self.token, self.skipped, self.calls = sheets, token, list(skipped), []
+
+    def __call__(self, name, token, *args):
+        self.calls.append((name, args))
+        if token != self.token:
+            return {'ok': False, 'message': 'token does not match'}
+        return getattr(self, name)(*args)
+
+    def excel_uplink_manifest(self, not_after):
+        tables = []
+        for (file, sheet), (columns, rows, dates) in self.sheets.items():
+            latest = {}
+            for column, values in dates.items():
+                known = [d for d in values if d <= dt.date.fromisoformat(not_after)]
+                latest[column] = max(known or values).isoformat()
+            tables.append({'file': file, 'sheet': sheet, 'columns': columns, 'rows': len(rows), 'date_columns': latest})
+        return {'ok': True, 'tables': tables, 'skipped': self.skipped}
+
+    def excel_uplink_rows(self, file, sheet, offset, limit, date_column, since):
+        columns, rows, _ = self.sheets[(file, sheet)]
+        if date_column:
+            index = columns.index(date_column)
+            rows = [r for r in rows if r[index] >= since]
+        page = rows[offset:offset + limit]
+        return {'ok': True, 'rows': page, 'next_offset': offset + len(page) if offset + len(page) < len(rows) else None}
 
 
-class DriveItem(dict):
-    """Like an Anvil Drive item: read with item['title'], item['mimeType']; no .title attribute."""
-    def __init__(self, title, content=b'', mime='application/octet-stream', **extra):
-        super().__init__(title=title, mimeType=mime, id=title + '-id')
-        self.id = title + '-id'
-        self.get_bytes = lambda: content
-        self.files, self.folders = extra.get('files', []), extra.get('folders', [])
+def ledger_sheet(months=range(1, 13)):
+    rows = [['2026-%02d-15' % m, 'Marine', str(m * 100)] for m in months]
+    return (['Posting Date', 'Dept', 'Amount'], rows, {'Posting Date': [dt.date.fromisoformat(r[0]) for r in rows]})
 
 
-def test_read_folder_reads_only_excel_workbooks(monkeypatch):
-    import io
-    import openpyxl
-    book = openpyxl.Workbook()
-    book.active.append(['Date', 'V'])
-    book.active.append(['2026-11-01', 1])
-    out = io.BytesIO()
-    book.save(out)
-    inner = DriveItem('Inner', files=[DriveItem('Inner.XLSX', out.getvalue())])
-    folder = DriveItem('root', files=[DriveItem('notes.csv', b'a,b'), DriveItem('Top.xlsx', out.getvalue())], folders=[inner])
-    assert list(pbd.read_folder(folder)) == ['Top.xlsx / Sheet', 'Inner.XLSX / Sheet']
+def test_uplink_pull_sends_only_the_window_and_pages_the_rows(monkeypatch):
+    monkeypatch.setattr(pbd, 'PAGE_ROWS', 2)
+    lookup = (['Code', 'Name', 'SystemCreatedAt'], [['1', 'Marine', '2024-01-01 00:00:00']] * 3, {'SystemCreatedAt': [dt.date(2024, 1, 1)]})
+    device = FakeDevice({('ledger.xlsx', 'Entries'): ledger_sheet(), ('dims.xlsx', 'Dims'): lookup})
+    tables = pbd.read_uplink(token='secret-token', call=device, today=TODAY)
+    entries = tables['ledger.xlsx / Entries']
+    assert [r['Amount'] for r in entries['rows']] == ['1000', '1100', '1200']
+    assert entries['total'] == 12 and len(tables['dims.xlsx / Dims']['rows']) == 3     # lookup kept whole, audit dates ignored
+    row_calls = [c for c in device.calls if c[0] == 'excel_uplink_rows' and c[1][0] == 'ledger.xlsx']
+    assert len(row_calls) == 2 and row_calls[0][1][4:] == ('Posting Date', '2026-10-01')   # paged by 2, filtered on the device
+    prep = pbd.prepare(tables, TODAY)
+    ledger = [t for t in prep['tables'] if t['name'].startswith('ledger')][0]
+    assert (prep['start'], len(ledger['rows']), ledger['total']) == (dt.date(2026, 10, 1), 3, 12)
+    assert '3 of 12 rows fall in the window' in pbd.context_text(prep)
 
 
-def test_unreadable_folder_contents_are_explained(monkeypatch):
-    with pytest.raises(pbd.NoDataError) as error:
-        pbd.read_folder(DriveItem('root', files=[DriveItem('old.xls'), DriveItem('Budget', mime='application/vnd.google-apps.spreadsheet'), DriveItem('a.xlsx', b'not a zip')]))
-    message = str(error.value)
-    assert 'old.xls' in message and 'native Google file' in message and 'could not be opened' in message
-    with pytest.raises(pbd.NoDataError, match='sees no files'):
-        pbd.read_folder(DriveItem('root'))
+def test_uplink_pull_failures_are_expected_failures():
+    with pytest.raises(pbd.NoDataError, match='token does not match'):
+        pbd.read_uplink(token='wrong', call=FakeDevice({}), today=TODAY)
+    with pytest.raises(pbd.NoDataError, match='no Excel data.*old.xls is locked'):
+        pbd.read_uplink(token='secret-token', call=FakeDevice({}, skipped=['old.xls is locked']), today=TODAY)
+
+
+def test_uplink_call_reports_a_missing_or_dropped_uplink(monkeypatch):
+    def fail(error):
+        def call(*args):
+            raise error
+        return call
+    for error, text in ((anvil.server.NoServerFunctionError('x'), 'not connected'), (anvil.server.UplinkDisconnectedError('x'), 'disconnected'), (anvil.server.TimeoutError('x'), 'took too long')):
+        monkeypatch.setattr(anvil.server, 'call', fail(error))
+        with pytest.raises(pbd.NoDataError, match=text):
+            pbd.uplink_call('excel_uplink_manifest', 't', '2026-12-15')
+    monkeypatch.setattr(anvil.server, 'call', lambda *a: {'ok': True, 'tables': []})
+    assert pbd.uplink_call('excel_uplink_manifest', 't') == {'ok': True, 'tables': []}
+    monkeypatch.setattr(pbd, 'uplink_call', lambda *a: 'garbage')
+    with pytest.raises(pbd.NoDataError, match='unexpected reply'):
+        pbd.read_uplink(token='t', today=TODAY)
 
 
 def test_no_files_is_an_expected_failure():
@@ -168,7 +189,7 @@ def run_analysis(monkeypatch, preset='summary', question='', report=None, histor
         record.update(kwargs)
         return FakeStream(reply, stop_reason)
     monkeypatch.setattr(ai, 'make_client', lambda: SimpleNamespace(messages=SimpleNamespace(stream=stream)))
-    monkeypatch.setattr(ai.pbd, 'read_folder', lambda: files())
+    monkeypatch.setattr(ai.pbd, 'read_uplink', lambda today=None: files())
     ai.run_analysis(state, 'finance@example.test', preset, question, report, history or [])
     return record, state
 
@@ -196,9 +217,11 @@ def test_failures_are_reported_plainly(monkeypatch):
     _, state = run_analysis(monkeypatch, stop_reason='max_tokens')
     assert 'cut off' in state['text']
     record, state = {}, {}
-    monkeypatch.setattr(ai.pbd, 'read_folder', lambda: {})
+    def unavailable(today=None):
+        raise pbd.NoDataError('The Excel uplink is not connected.')
+    monkeypatch.setattr(ai.pbd, 'read_uplink', unavailable)
     ai.run_analysis(state, 'finance@example.test', 'summary', '', None, [])
-    assert state['finished'] and 'No Excel workbooks' in state['error']
+    assert state['finished'] and 'not connected' in state['error']
 
 
 @pytest.fixture

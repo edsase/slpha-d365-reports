@@ -2,7 +2,7 @@ import anvil.google.auth, anvil.google.drive, anvil.google.mail
 from anvil.google.drive import app_files
 """AI-aided analysis of the latest Excel data with Claude.
 
-The raw data is the set of Excel workbooks in the Google Drive folder `excel_latest` (see PowerBIData).
+The raw data is the set of Excel workbooks served by the Excel uplink (`uplink/excel_uplink.py`, see PowerBIData).
 Only the last three calendar months of each worksheet are sent: the rows are filtered here, before
 Claude sees anything. The EXCO summary, the director reports and the AI analysis page all use this
 data. Each analysis runs in a background task (a thinking model can take longer than a server call
