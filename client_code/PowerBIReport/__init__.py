@@ -19,6 +19,7 @@ class PowerBIReport(PowerBIReportTemplate):
         super().__init__(**properties)
         self.report = None
         self.refresh_at = None
+        self.syncing_page = False
 
     def resume(self, **event_args):
         if self.report is None:
@@ -49,11 +50,49 @@ class PowerBIReport(PowerBIReportTemplate):
             'type': 'report', 'id': info['report_id'], 'embedUrl': info['embed_url'], 'accessToken': info['access_token'],
             'tokenType': 1, 'settings': {'navContentPaneEnabled': True}})
         self.report.on('error', anvil.js.report_exceptions(self.report_error))
+        self.report.on('loaded', anvil.js.report_exceptions(self.report_loaded))
+        self.report.on('pageChanged', anvil.js.report_exceptions(self.page_changed))
         self.report_name.text = info['report_name']
         self.fullscreen.enabled = True
         self.status.text = ''
         self.refresh_at = time.time() + max(TOKEN_CHECK_SECONDS, info['expires_in'] - TOKEN_REFRESH_MARGIN)
         self.token_timer.interval = TOKEN_CHECK_SECONDS
+
+    def report_loaded(self, event):
+        """Fill the page picker from the report's own pages (the browser-side Power BI API; no capacity needed)."""
+        report = self.report
+        if report is None:
+            return
+        pages = report.getPages()
+        self.syncing_page = True
+        try:
+            self.page_select.items = [(page['displayName'], page['name']) for page in pages]
+            active = [page['name'] for page in pages if page['isActive']]
+            self.page_select.selected_value = active[0] if active else None
+        finally:
+            self.syncing_page = False
+        self.print_page.enabled = True
+
+    def page_changed(self, event):
+        """Keep the picker in step when the user moves between pages inside the report."""
+        name = event['detail']['newPage']['name']
+        if name != self.page_select.selected_value:
+            self.syncing_page = True
+            try:
+                self.page_select.selected_value = name
+            finally:
+                self.syncing_page = False
+
+    @handle('page_select', 'change')
+    def page_select_change(self, **event_args):
+        if self.report is not None and not self.syncing_page and self.page_select.selected_value:
+            self.report.setPage(self.page_select.selected_value)
+
+    @handle('print_page', 'click')
+    def print_page_click(self, **event_args):
+        """Opens the browser's print dialog for the report: choose Save as PDF as the printer."""
+        if self.report is not None:
+            self.report.print()
 
     def report_error(self, event):
         detail = event['detail']
@@ -74,6 +113,7 @@ class PowerBIReport(PowerBIReportTemplate):
     @handle('reload', 'click')
     def reload_click(self, **event_args):
         self.report = None
+        self.print_page.enabled = False
         self.load()
 
     @handle('fullscreen', 'click')

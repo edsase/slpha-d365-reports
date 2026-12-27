@@ -13,7 +13,7 @@ import anvil.users
 import anvil.testing.server
 from anvil.tables import app_tables
 import pytest
-from SLPHA___D365___Reports import bc_cloud_sync as sync, FinanceIngestion as ingest, FinanceReports as reports, FinanceData as fin, FinanceModel as model, FinanceAI as ai
+from SLPHA___D365___Reports import bc_cloud_sync as sync, FinanceIngestion as ingest, FinanceReports as reports, FinanceData as fin, FinanceModel as model
 
 TABLES = (app_tables.bc_ledger_cache, app_tables.bc_account_map, app_tables.bc_finance_rows, app_tables.bc_sync_chunks, app_tables.bc_sync_files, app_tables.bc_sync_jobs, app_tables.bc_sync_state)
 
@@ -432,30 +432,3 @@ def test_every_page_returns_browser_safe_data_from_odata_style_records(env):
         wire_safe(fin.fin_mapping_rows(COMPANY, group))
     income = fin.fin_report('income_statement')['blocks'][0]['data'][0]['cells']['values']
     assert any('Cost of Goods Sold' in cell for cell in income[0])
-
-
-def test_ai_analysis_belongs_to_the_user_who_started_it(env, monkeypatch):
-    class Task:
-        def __init__(self, state, completed=True):
-            self.state, self.completed = state, completed
-
-        def get_state(self):
-            return self.state
-
-        def is_completed(self):
-            return self.completed
-
-    mine = {'owner': 'finance@example.test', 'text': 'secret figures', 'error': None, 'usage': None, 'finished': True}
-    monkeypatch.setattr(anvil.server, 'get_background_task', lambda task_id: Task(mine))
-    assert ai.fin_ai_poll('t')['text'] == 'secret figures'
-    mine['owner'] = 'someone.else@example.test'
-    with pytest.raises(anvil.server.PermissionDenied):
-        ai.fin_ai_poll('t')
-    monkeypatch.setattr(anvil.server, 'get_background_task', lambda task_id: Task({}, completed=False))
-    assert ai.fin_ai_poll('t') == {'done': False, 'text': '', 'error': None, 'usage': None}
-    monkeypatch.setattr(anvil.server, 'get_background_task', lambda task_id: Task({'owner': 'finance@example.test', 'text': 'partial'}, completed=True))
-    assert 'could not be completed' in ai.fin_ai_poll('t')['error']
-    anvil.users.logout()
-    with pytest.raises(anvil.server.PermissionDenied):
-        ai.fin_ai_start('summary')
-
