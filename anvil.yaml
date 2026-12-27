@@ -288,7 +288,8 @@ scheduled_tasks:
 secrets:
   anthropic_api_key:
     type: secret
-    value: {6YFMZ4MBBDX2E6SH: ''}
+    value:
+      6YFMZ4MBBDX2E6SH: {all: 9HLUX6JgNBEIZyq037IfxsgBrxxfh9bAc0H8TVEcYy7YFQGVtXzqVZcDt+PrjaOKeFn3+jmKqVi/tW/cQFBWNsgsdDEDhrUF+YjD67IE1QjDgiunFy8WhEd2r6FiHTMDmNnlIFAdvS+OqfPRlKVLm6JOH2r6nmHBO1cxbWjam/g94AqMKauD+GuBWI0tyHAfVivIKRkWI03TKfeCepF1bm5f2NvCEK4U2233OIbrJ+m/e43XFHo3cnf3fG0mYlsAxfssSSobhEXoXXwNgPNdhFo6qMJmhO7+CXPvCJABhmKIETJXy/68v8yAqyiZj7MyXAlTkjt3+Rcm+ehoj3qM6KOMk/EfyDSThqO6Qao=}
   bc_sync_worker_token:
     type: secret
     value:
@@ -324,18 +325,18 @@ services:
 - {source: /runtime/services/anvil/secrets.yml}
 - client_config:
     app_files:
-    - alternateLink: https://drive.google.com/drive/folders/10kszaMm7Zgbeh9C4V3_y-wgx9R36HVtc
+    - alternateLink: https://drive.google.com/drive/folders/18bG-iayG0OH7J2U5aZRfVLzc5JKyFKU9
       appDataContents: false
       capabilities: {canCopy: false, canEdit: true}
       copyRequiresWriterPermission: false
       copyable: false
-      createdDate: '2026-12-27T13:56:15.201Z'
+      createdDate: '2026-12-27T14:12:15.003Z'
       editable: true
-      embedLink: https://drive.google.com/embeddedfolderview?id=10kszaMm7Zgbeh9C4V3_y-wgx9R36HVtc
-      etag: '"MTc5ODM3OTc3NTIwMQ"'
+      embedLink: https://drive.google.com/embeddedfolderview?id=18bG-iayG0OH7J2U5aZRfVLzc5JKyFKU9
+      etag: '"MTc5ODM4MDczMzI1OQ"'
       explicitlyTrashed: false
       iconLink: https://drive-thirdparty.googleusercontent.com/16/type/application/vnd.google-apps.folder
-      id: 10kszaMm7Zgbeh9C4V3_y-wgx9R36HVtc
+      id: 18bG-iayG0OH7J2U5aZRfVLzc5JKyFKU9
       kind: drive#file
       labels: {hidden: false, restricted: false, starred: false, trashed: false, viewed: true}
       lastModifyingUser:
@@ -346,11 +347,11 @@ services:
         permissionId: '04390669184297160082'
         picture: {url: 'https://lh3.googleusercontent.com/a/ACg8ocLdgWU8wByb8sgIqDhmb1p9FiMhLkVfq39m2EjtVMbgSyYuixk=s64'}
       lastModifyingUserName: Edmond Sesay
-      lastViewedByMeDate: '2026-12-27T13:56:15.201Z'
+      lastViewedByMeDate: '2026-12-27T15:23:42.433Z'
       markedViewedByMeDate: '1970-01-01T00:00:00.000Z'
       mimeType: application/vnd.google-apps.folder
-      modifiedByMeDate: '2026-12-27T13:56:15.201Z'
-      modifiedDate: '2026-12-27T13:56:15.201Z'
+      modifiedByMeDate: '2026-12-27T14:12:13.259Z'
+      modifiedDate: '2026-12-27T14:12:13.259Z'
       ownerNames: [Edmond Sesay]
       owners:
       - displayName: Edmond Sesay
@@ -360,16 +361,16 @@ services:
         permissionId: '04390669184297160082'
         picture: {url: 'https://lh3.googleusercontent.com/a/ACg8ocLdgWU8wByb8sgIqDhmb1p9FiMhLkVfq39m2EjtVMbgSyYuixk=s64'}
       parents:
-      - {id: 1Ox9SufJqtq_h-P1gxhmxy6JC38Z1-TmE, isRoot: false, kind: drive#parentReference, parentLink: 'https://www.googleapis.com/drive/v2/files/1Ox9SufJqtq_h-P1gxhmxy6JC38Z1-TmE', selfLink: 'https://www.googleapis.com/drive/v2/files/10kszaMm7Zgbeh9C4V3_y-wgx9R36HVtc/parents/1Ox9SufJqtq_h-P1gxhmxy6JC38Z1-TmE'}
+      - {id: 1UlVluZdnARkCAiRnK12KO2pBAR1ZGslU, isRoot: false, kind: drive#parentReference, parentLink: 'https://www.googleapis.com/drive/v2/files/1UlVluZdnARkCAiRnK12KO2pBAR1ZGslU', selfLink: 'https://www.googleapis.com/drive/v2/files/18bG-iayG0OH7J2U5aZRfVLzc5JKyFKU9/parents/1UlVluZdnARkCAiRnK12KO2pBAR1ZGslU'}
       permission: roclient
-      python_name: powerbi_data
+      python_name: excel_latest
       quotaBytesUsed: '0'
-      selfLink: https://www.googleapis.com/drive/v2/files/10kszaMm7Zgbeh9C4V3_y-wgx9R36HVtc
+      selfLink: https://www.googleapis.com/drive/v2/files/18bG-iayG0OH7J2U5aZRfVLzc5JKyFKU9
       shared: false
       spaces: [drive]
-      title: powerbi_data
-      userPermission: {etag: '"h_0_pof2buwl5jAHE2fRWDZCpKQ"', id: me, kind: drive#permission, pendingOwner: false, role: owner, selfLink: 'https://www.googleapis.com/drive/v2/files/10kszaMm7Zgbeh9C4V3_y-wgx9R36HVtc/permissions/me', type: user}
-      version: '2'
+      title: excel_latest
+      userPermission: {etag: '"esf1f8iRUYa5wBOri7sS0RVWAJg"', id: me, kind: drive#permission, pendingOwner: false, role: owner, selfLink: 'https://www.googleapis.com/drive/v2/files/18bG-iayG0OH7J2U5aZRfVLzc5JKyFKU9/permissions/me', type: user}
+      version: '5'
       writersCanShare: true
   server_config: {enc_delegation_refresh_token: HBw0vEWSFUducY8DZ5TLJi73PaAdB6s9U4BE1D9YI4ZhxXBzM65YfGphqcqdo/PyGqWLvNH/RpprKmEWK6Qbkr8VRVNJDItM5nztktRPyozjuRimwxP9NqL3QPLoi6nY2S6OaK0awzoI40D0AgAUoAmGWo5Xo7EkyPLUdI1o1octNhcyo0eFRZ4Q0hYdRUVCRzmXhiegFwYJJmGgYymK4oP+bsWKZiyfE9OomiIERymkpN4/I3PcpUGYkjNAjRPRJCia1KM3uTfX56vyoEEQ2aNGXEuWJ6p3QNJyhrIwQzaZOorMinxfYcsriFdLAXcRRH73M83Fs+g0u7diZeKJh2IrA1qdnQ==}
   source: /runtime/services/google.yml

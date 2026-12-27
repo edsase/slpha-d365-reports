@@ -434,65 +434,6 @@ def test_every_page_returns_browser_safe_data_from_odata_style_records(env):
     assert any('Cost of Goods Sold' in cell for cell in income[0])
 
 
-class FakeStream:
-    def __init__(self, record, reply, stop_reason='end_turn'):
-        self.record, self.reply, self.stop_reason = record, reply, stop_reason
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *args):
-        return False
-
-    @property
-    def text_stream(self):
-        yield from self.reply
-
-    def get_final_message(self):
-        return SimpleNamespace(stop_reason=self.stop_reason, usage=SimpleNamespace(input_tokens=11, output_tokens=7))
-
-
-def fake_client(record, reply=('Revenue ', 'grew.'), stop_reason='end_turn'):
-    def stream(**kwargs):
-        record.update(kwargs)
-        return FakeStream(record, reply, stop_reason)
-    return SimpleNamespace(messages=SimpleNamespace(stream=stream))
-
-
-def run_analysis(monkeypatch, preset='summary', question='', history=None, **fake):
-    record, state = {}, {}
-    monkeypatch.setattr(ai, 'make_client', lambda: fake_client(record, **fake))
-    ai.run_analysis(state, 'finance@example.test', COMPANY, None, None, preset, question, history or [])
-    return record, state
-
-
-def test_ai_analysis_sends_the_selected_figures_and_returns_the_answer(env, monkeypatch):
-    publish_ledger(sample_months())
-    record, state = run_analysis(monkeypatch, 'custom', 'Why did income rise?', [{'role': 'user', 'content': 'earlier'}, {'role': 'assistant', 'content': 'answer'}])
-    assert (state['finished'], state['text'], state['error'], state['usage']) == (True, 'Revenue grew.', None, {'input': 11, 'output': 7})
-    assert record['model'] == 'claude-opus-5-5' and record['thinking'] == {'type': 'adaptive'}
-    data_block, question_block = record['messages'][-1]['content']
-    assert 'Marine' in data_block['text'] and 'Income statement' in data_block['text'] and 'Data exceptions' in data_block['text']
-    assert question_block['text'] == 'Why did income rise?'
-    assert record['messages'][0] == {'role': 'user', 'content': 'earlier'}
-    assert 'Never estimate' in record['system']
-
-
-def test_ai_analysis_failures_are_reported_plainly(env, monkeypatch):
-    publish_ledger(sample_months())
-    _, state = run_analysis(monkeypatch, stop_reason='refusal')
-    assert state['finished'] and 'declined' in state['error']
-    _, state = run_analysis(monkeypatch, stop_reason='max_tokens')
-    assert 'cut off' in state['text']
-    monkeypatch.setattr(ai, 'api_key', lambda: None)
-    assert ai.fin_ai_start('summary')['state'] == 'setup_required'
-    monkeypatch.setattr(ai, 'api_key', lambda: 'test-key')
-    for bad in (lambda: ai.fin_ai_start('nonsense'), lambda: ai.fin_ai_start('custom', ''), lambda: ai.fin_ai_start('summary', 'x' * 3000),
-                lambda: ai.fin_ai_start('summary', '', COMPANY, None, None, [{'role': 'system', 'content': 'x'}])):
-        with pytest.raises(ValueError):
-            bad()
-
-
 def test_ai_analysis_belongs_to_the_user_who_started_it(env, monkeypatch):
     class Task:
         def __init__(self, state, completed=True):

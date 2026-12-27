@@ -10,7 +10,7 @@ from ..SyncPanel import SyncPanel
 from ..PowerBIReport import PowerBIReport
 
 AI_PRESETS = [('Executive summary', 'summary'), ('Explain the main variances', 'variance'), ('Key risks and decisions for EXCO', 'risks'),
-              ('Cash and working capital', 'cash'), ('Triage the data checks', 'checks'), ('Ask my own question', 'custom')]
+              ('Cash and working capital', 'cash'), ('Check the data quality', 'checks'), ('Ask my own question', 'custom')]
 MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 REPORTS = [('Income statement', 'income_statement'), ('Balance sheet', 'balance_sheet'), ('Cash flow and bank balances', 'cash_flow'),
            ('Revenue analysis', 'revenue'), ('Expenditure analysis', 'expenditure'), ('Staff cost analysis', 'staff'),
@@ -31,6 +31,8 @@ class Form1(Form1Template):
         self.groups = []
         self.ai_history = []
         self.ai_task = None
+        self.card_tasks = {}   # 'exco' / 'report' -> task id of a Claude summary being generated
+        self.card_text = {}    # 'exco' / 'report:<key>' -> finished Claude text
         self.powerbi_panel = None
         self.ai_preset.items = AI_PRESETS
         self.ai_preset.selected_value = 'summary'
@@ -118,6 +120,7 @@ class Form1(Form1Template):
     def report_changed(self, **event_args):
         if self.view == 'reports':
             self.load_report()
+            self.show_card('report')
 
     # ---- views ---------------------------------------------------------------------------------
     def show_view(self, key):
@@ -135,7 +138,7 @@ class Form1(Form1Template):
             getattr(self, name + '_section').visible = name == key
         self.title.text = TITLES[key]
         has_data = getattr(self, 'ready', False)
-        self.ai_poll.interval = 2 if key == 'ai' and self.ai_task else 0
+        self.set_poll()
         if key == 'powerbi':
             if self.powerbi_panel is None:
                 self.powerbi_panel = PowerBIReport()
@@ -146,8 +149,10 @@ class Form1(Form1Template):
             return
         if key == 'exco':
             self.load_exco()
+            self.show_card('exco')
         elif key == 'reports':
             self.load_report()
+            self.show_card('report')
         elif key == 'checks':
             self.load_checks()
         elif key == 'mappings':
@@ -202,21 +207,28 @@ class Form1(Form1Template):
         self.ai_run.enabled = False
         self.ai_status.text = 'Starting the analysis…'
         self.ai_label = dict((value, label) for label, value in AI_PRESETS)[preset] + (': ' + question if question else '')
-        result = SyncUI.call('fin_ai_start', preset, question, *self.selection(), self.ai_history)
+        result = SyncUI.call('fin_ai_start', preset, question, None, self.ai_history)
         if not result or result['state'] != 'started':
             self.ai_status.text = (result or {}).get('message', 'The analysis service did not respond.')
             self.ai_run.enabled = True
             return
         self.ai_task = result['task_id']
         self.ai_output.content = ''
-        self.ai_poll.interval = 2
-        self.ai_status.text = 'Claude is analysing the figures. This can take a minute…'
+        self.set_poll()
+        self.ai_status.text = 'Claude is analysing the data. This can take a minute…'
+
+    def set_poll(self):
+        self.ai_poll.interval = 2 if self.ai_task or self.card_tasks else 0
 
     @handle('ai_poll', 'tick')
     def ai_poll_tick(self, **event_args):
-        if not self.ai_task:
-            self.ai_poll.interval = 0
-            return
+        if self.ai_task:
+            self.poll_analysis()
+        for card in list(self.card_tasks):
+            self.poll_card(card)
+        self.set_poll()
+
+    def poll_analysis(self):
         result = SyncUI.call('fin_ai_poll', self.ai_task)
         if not result:
             return
@@ -224,7 +236,6 @@ class Form1(Form1Template):
         self.ai_output.content = result['text'].replace('<', '&lt;')
         if not result['done']:
             return
-        self.ai_poll.interval = 0
         self.ai_task = None
         self.ai_run.enabled = True
         if result['error']:
@@ -234,6 +245,66 @@ class Form1(Form1Template):
         usage = result['usage'] or {}
         self.ai_status.text = 'Done. Ask a follow-up or start a new conversation. ({:,} tokens in, {:,} out)'.format(usage.get('input', 0), usage.get('output', 0))
         self.ai_question.text = ''
+
+    # ---- Claude summaries on the EXCO summary and Director reports pages ------------------------
+    def card_parts(self, card):
+        """(cache key, preset, report key, output, status, button) for the 'exco' or 'report' panel."""
+        if card == 'exco':
+            return 'exco', 'exco', None, self.exco_ai_output, self.exco_ai_status, self.exco_ai_run
+        key = self.report_type.selected_value
+        return 'report:' + key, 'director_report', key, self.report_ai_output, self.report_ai_status, self.report_ai_run
+
+    def show_card(self, card, force=False):
+        """Show the Claude text for this page, generating it when there is none yet (or when `force`)."""
+        cache_key, preset, report, output, status, button = self.card_parts(card)
+        if not force and cache_key in self.card_text:
+            output.content = self.card_text[cache_key]
+            status.text = ''
+            return
+        output.content = ''
+        if card in self.card_tasks:
+            same = self.card_tasks[card]['key'] == cache_key
+            status.text = 'Claude is writing this from the last three months of data. This can take a minute…' if same else 'Claude is finishing another report. This one starts next.'
+            return
+        button.enabled = False
+        status.text = 'Starting Claude…'
+        result = SyncUI.call('fin_ai_start', preset, '', report, [])
+        if not result or result['state'] != 'started':
+            status.text = (result or {}).get('message', 'The analysis service did not respond.')
+            button.enabled = True
+            return
+        self.card_tasks[card] = {'task': result['task_id'], 'key': cache_key}
+        status.text = 'Claude is writing this from the last three months of data. This can take a minute…'
+        self.set_poll()
+
+    def poll_card(self, card):
+        job = self.card_tasks[card]
+        result = SyncUI.call('fin_ai_poll', job['task'])
+        if not result:
+            return
+        parts = self.card_parts(card)
+        showing = parts[0] == job['key']
+        if showing:
+            parts[3].content = result['text'].replace('<', '&lt;')
+        if not result['done']:
+            return
+        del self.card_tasks[card]
+        parts[5].enabled = True
+        if result['error']:
+            if showing:
+                parts[4].text = result['error']
+            return
+        self.card_text[job['key']] = result['text'].replace('<', '&lt;')
+        if self.view == ('exco' if card == 'exco' else 'reports'):
+            self.show_card(card)
+
+    @handle('exco_ai_run', 'click')
+    def exco_ai_run_click(self, **event_args):
+        self.show_card('exco', force=True)
+
+    @handle('report_ai_run', 'click')
+    def report_ai_run_click(self, **event_args):
+        self.show_card('report', force=True)
 
     @handle('ai_clear', 'click')
     def ai_clear_click(self, **event_args):
@@ -332,6 +403,6 @@ class Form1(Form1Template):
     def shown(self, **event_args):
         if self.powerbi_panel and self.view == 'powerbi':
             self.powerbi_panel.resume()
-        self.ai_poll.interval = 2 if self.view == 'ai' and self.ai_task else 0
+        self.set_poll()
         if self.sync_panel and self.view == 'refresh':
             self.sync_panel.resume()
