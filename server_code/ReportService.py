@@ -27,11 +27,3 @@ def fw_session() -> dict:
     }
 
 
-@anvil.server.callable(require_user=True)
-def fw_refresh(action='status') -> dict:
-    from . import bc_cloud_sync as sync
-    if action == 'request':
-        return {'state': 'ready', **sync.bc_request_refresh('finance')}
-    if action != 'status':
-        raise ValueError('Unknown refresh action.')
-    return {'state': 'ready', **sync.bc_refresh_status()}

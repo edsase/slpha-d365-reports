@@ -24,15 +24,13 @@ def test_real_session_and_logout(user):
     anvil.users.logout()
     with pytest.raises(anvil.server.PermissionDenied):
         fin.fin_context()
-    with pytest.raises(anvil.server.PermissionDenied):
-        service.fw_refresh()
 
 
 def test_no_flags_cannot_access_finance(user):
     user['can_view_finance_exports'] = False
     with pytest.raises(anvil.server.PermissionDenied):
         service.fw_session()
-    for call in (fin.fin_context, lambda: fin.fin_report('exco'), fin.fin_checks, lambda: fin.fin_download('xlsx')):
+    for call in (fin.fin_context, lambda: fin.fin_download('xlsx')):
         with pytest.raises(anvil.server.PermissionDenied):
             call()
 

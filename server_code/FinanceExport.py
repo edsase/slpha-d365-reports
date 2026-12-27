@@ -8,7 +8,6 @@ import re
 from . import FinanceModel as M
 
 GREEN, DARK, PALE, GREY = '#176b2c', '#123e21', '#e8f1df', '#f1f3ef'
-PALETTE = ['#176b2c', '#243db5', '#d9a400', '#c0392b', '#2a9d8f', '#7a4fa3', '#8d6e63', '#607d8b']
 NUM_XL, PCT_XL, DEC_XL = '#,##0;(#,##0);"-"', '0.0%', '0.0'
 
 
@@ -27,47 +26,10 @@ def display(value, fmt):
 
 # ----------------------------------------------------------------------------- Plotly (UI)
 
-def table_block(plain):
-    """A Plotly table trace for one table. Cells are pre-formatted, so negative amounts show in brackets."""
-    columns = plain['columns']
-    labels, fills, per_col = [], [], [[] for _ in columns]
-    for row in plain['rows']:
-        bold = row['kind'] in ('total', 'header')
-        labels.append('<b>%s</b>' % row['label'] if bold else row['label'])
-        fills.append(PALE if row['kind'] == 'header' else GREY if row['kind'] == 'total' else '#ffffff')
-        for i, col in enumerate(columns):
-            text = display(row['cells'].get(col['key']), row.get('fmt') or col['fmt'])
-            per_col[i].append('<b>%s</b>' % text if bold and text else text)
-    values = [labels] + per_col
-    height = 40 + 26 * (len(labels) + 1)
-    trace = {'type': 'table', 'columnwidth': [4] + [1.3 if c['fmt'] != 'text' else 1 for c in columns],
-             'header': {'values': ['<b>%s</b>' % plain['first']] + ['<b>%s</b>' % c['label'] for c in columns], 'fill': {'color': DARK}, 'font': {'color': '#ffffff', 'size': 12},
-                        'align': ['left'] + ['right' if c['fmt'] != 'text' else 'left' for c in columns], 'height': 30},
-             'cells': {'values': values, 'fill': {'color': [fills] * len(values)}, 'font': {'color': '#17241b', 'size': 12}, 'height': 26,
-                       'align': ['left'] + ['right' if c['fmt'] != 'text' else 'left' for c in columns], 'line': {'color': '#d8e1d7', 'width': 1}}}
-    return {'title': plain['title'], 'note': plain.get('note') or '', 'data': [trace], 'height': height, 'layout': {'height': height, 'margin': {'l': 0, 'r': 0, 't': 6, 'b': 0}}}
 
 
-def chart_figure(spec):
-    layout = {'title': {'text': spec['title']}, 'height': 340, 'margin': {'l': 60, 'r': 20, 't': 50, 'b': 60}, 'paper_bgcolor': '#ffffff', 'plot_bgcolor': '#ffffff',
-              'font': {'color': '#59695f'}, 'legend': {'orientation': 'h', 'y': -0.2}}
-    if spec['kind'] == 'pie':
-        data = [{'type': 'pie', 'labels': spec['x'], 'values': spec['series'][0]['y'] if spec['series'] else [], 'hole': 0.45, 'marker': {'colors': PALETTE}}]
-    else:
-        data = [{'type': 'scatter' if spec['kind'] == 'line' else 'bar', 'name': s['name'], 'x': spec['x'], 'y': s['y'], 'marker': {'color': PALETTE[i % len(PALETTE)]}}
-                for i, s in enumerate(spec['series'])]
-        if spec['kind'] == 'line':
-            for d in data:
-                d['mode'] = 'lines+markers'
-        layout['barmode'] = 'stack' if spec['stacked'] else 'group'
-        layout['yaxis'] = {'tickformat': ',.0f', 'title': 'SLE'}
-    return {'title': '', 'note': '', 'data': data, 'height': layout['height'], 'layout': layout}
 
 
-def blocks_for(report):
-    out = [table_block(t.plain()) for t in report.tables]
-    out += [chart_figure(c) for c in report.charts]
-    return out
 
 
 # ----------------------------------------------------------------------------- Excel

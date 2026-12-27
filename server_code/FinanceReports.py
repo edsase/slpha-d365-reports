@@ -19,10 +19,6 @@ def partitions(job, company=None, dataset=None):
             if (company is None or part['company'] == company) and (dataset is None or part['dataset'] == dataset)]
 
 
-def payloads(parts):
-    for part in parts:
-        for row in app_tables.bc_finance_rows.search(partition_id=part['partition_id']):
-            yield row['payload']
 
 
 def completion_date(job):

@@ -1,6 +1,6 @@
 # Business Central finance sync handover
 
-The existing SLPHA workspace and native Users login remain the app entry point. The workspace has two pages: the embedded **Power BI dashboard** and **Downloads** (Excel workbook, single director report, EXCO slide deck). The Data refresh, Administration, EXCO summary, Director reports, Data checks, Mappings and AI analysis pages were removed from the UI; the server functions behind them, the hourly `bc_scheduled_refresh` job and the worker API remain, so the downloads keep working from the refreshed snapshot. There is no AI analysis: the Claude integration was removed.
+The existing SLPHA workspace and native Users login remain the app entry point. The workspace has two pages: the embedded **Power BI dashboard** and **Downloads** (Power BI report pages, plus the Excel workbook, single director report and EXCO slide deck built from the Business Central snapshot). The on-screen reports, data checks, mapping, data refresh, administration and AI pages were removed together with the server endpoints and styles that only they used (`fin_report`, `fin_checks`, `fin_mapping_*`, `fw_refresh`, `bc_job_history`, `bc_job_detail`, `bc_latest_export`, `bc_admin_worker_status`). The refresh pipeline (hourly `bc_scheduled_refresh`, the worker API, `bc_request_refresh`, `bc_refresh_status`, `bc_admin_cancel_active`, `bc_initialize_sync`) and every data table remain, because the downloads are built from them.
 
 ## One-time setup
 
@@ -47,20 +47,11 @@ Every job response uses the explicit public allow-list of job ID, profile, statu
 | `bc_initialize_sync()` | Sync | Initialization message string |
 | `bc_request_refresh(profile='finance')` | Sync | `{created, job}` |
 | `bc_refresh_status()` | View or sync | `{active, latest, recent, worker_online, worker_seen_at, can_start, can_admin, can_initialize, initialized}` |
-| `bc_job_history(limit=25, status=None, page=0)` | View or sync | Newest-first list of up to 100 public jobs, with `refresh_months`, requester email and `duration_seconds` |
-| `bc_job_detail(job_id)` | View or sync | Public job plus sanitized `manifest` summary and `files` with company, dataset, partition, range, rows, operation, exact totals, bytes, verified and reconciled |
-| `bc_latest_export()` | View or sync | Latest sanitized job detail or `None` |
 | `bc_admin_cancel_active(reason)` | Sync admin | Failed public job or `None` if idle |
-| `bc_admin_worker_status()` | Sync admin | Worker ID, last seen, age, online flag, active heartbeat/step, last schedule slot |
 | `fw_session()` | Any finance flag | Email, capability flags and state |
-| `fw_refresh(action='status')` | View/sync for status, sync for request | Compatibility wrapper returning `{state: 'ready', ...status_or_request}` |
 | `fin_context(company=None)` | View or sync | Companies, loaded years/months, default reporting month (latest complete month), snapshot details |
-| `fin_report(key, company, year, month)` | View or sync | Plotly blocks (tables and charts) for one director report, or `exco` for the EXCO summary with commentary points |
-| `fin_checks(company, year, month)` | View or sync | Data exceptions list with samples |
 | `fin_download(kind, company, year, month, report=None)` | View or sync | Excel workbook (`xlsx`, all reports or one) or EXCO slide deck (`pptx`) as Media |
-| `fin_mapping_groups()`, `fin_mapping_rows`, `fin_mapping_prefill`, `fin_mapping_save` | Sync | Account mapping maintenance |
 
-`published_file_chunks(job_id, path)` is a trusted server helper, never a callable. There is no browser raw-file download endpoint. `bc_latest_export` deliberately returns sanitized metadata instead of raw manifest internals.
 
 ## Worker interface
 
@@ -89,7 +80,7 @@ Compressed files are streamed from immutable chunks, checking each chunk and who
 The **Downloads** page builds the EXCO summary and nine director reports (income statement, balance sheet, cash flow and bank balances, revenue, expenditure, staff cost, working capital, fixed assets, exchange gains and losses). Calculations are in `FinanceModel.py`; every figure is either a static value from a supporting ledger or a sum of general ledger rows. The Excel workbook writes the same sums as `SUMIFS` formulas over its `GL_Data` and `Budget_Data` sheets, so the screen and the workbook agree (checked formula by formula in development). Charts use Plotly, tables are Plotly tables, and the workbook and deck use openpyxl and python-pptx (`server_code/requirements.txt`).
 
 - The refresh window is 24 months (`REFRESH_MONTHS`) so the current and prior year are loaded. Unchanged monthly files are not reloaded. History before the window is not available, so balance sheet balances are complete only if the ledger's opening entries are inside the loaded data; Data checks reports whether the ledger balances.
-- **Mappings** (sync permission) assign accounts to revenue streams, staff cost types, working capital and statutory balances, cash flow classes, fixed asset roles, exchange gain/loss accounts and catch-all accounts, by six-digit natural account. Pre-filled suggestions come from account names and stay unconfirmed until saved. Unmapped income appears as `(unmapped)`.
+- **Mappings** (rows in `bc_account_map`; the page to edit them was removed, so unconfirmed suggestions stay flagged as assumptions in the downloads) assign accounts to revenue streams, staff cost types, working capital and statutory balances, cash flow classes, fixed asset roles, exchange gain/loss accounts and catch-all accounts, by six-digit natural account. Pre-filled suggestions come from account names and stay unconfirmed until saved. Unmapped income appears as `(unmapped)`.
 - The Chart of Accounts is read from `gl_accounts` (Income_Balance, Account_Category, Account_Subcategory_Descript, Account_Type). Optional exports unlock further reports: `gl_budget_entries`, `bank_ledger_entries` and `bank_accounts`, `customer_ledger_entries` and `vendor_ledger_entries` (Due_Date, Remaining_Amount, Currency_Code), `fa_ledger_entries` and `fixed_assets`, `currency_exchange_rates`. Missing exports are listed under Data checks and noted on the affected report.
 - **Power BI** (`PowerBI.py`, `PowerBIReport` form): embeds one report for signed-in finance users ("app owns data": a service principal, not the viewer's Power BI licence). The server signs in to Azure with `msal`, reads the report and requests an embed token from the Power BI REST API; the browser embeds it with `powerbi-client` (loaded from jsDelivr via Native Libraries in `anvil.yaml`). Set the App Secrets `pbi_tenant_id`, `pbi_client_id`, `pbi_client_secret`, `pbi_workspace_id` and `pbi_report_id`. The service principal must be a member of the workspace, the tenant must allow service principals to use Power BI APIs, and the workspace needs an embedded capacity. The app no longer uses the Power BI Embedding dependency. **Downloads of the report pages** use Power BI's Export To File REST API (`pbi_pages`, `pbi_export_start`, `pbi_export_poll`): a user picks all pages or one page and PDF, PowerPoint or PNG, a background task asks Power BI to render it, polls until it is ready and hands the file to the browser (a PNG of all pages arrives as a zip). The service principal needs at least Contributor access to the workspace, and the workspace needs a Premium, Embedded or Fabric capacity.
 - After each publication the verification task stores a compact copy of the ledger in `bc_ledger_cache` (latest snapshot only), and the account mappings are in `bc_account_map`.

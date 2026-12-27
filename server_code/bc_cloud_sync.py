@@ -31,7 +31,6 @@ MAX_BATCH_BYTES = 10 * 1024 ** 3
 MAX_FILES = 128
 MAX_MANIFEST_BYTES = 4 * 1024 * 1024
 ACTIVE = ('queued', 'running', 'uploading', 'verifying')
-STATUSES = ACTIVE + ('completed', 'failed')
 HEX64 = re.compile(r'^[0-9a-f]{64}$')
 PUBLIC_FIELDS = ('job_id', 'profile', 'status', 'trigger', 'requested_at', 'started_at',
                  'finished_at', 'heartbeat_at', 'step', 'files_total', 'files_verified',
@@ -409,48 +408,8 @@ def bc_worker_fail(token, job_id, lease_token, code) -> str:
     return _job(job_id)['status']
 
 
-@anvil.server.callable(require_user=True)
-def bc_job_history(limit=25, status=None, page=0) -> list:
-    """Bounded newest-first sanitized history, with optional status and page."""
-    _require_user()
-    if type(limit) is not int or type(page) is not int or not 0 <= page <= 10000 or status not in STATUSES + (None,):
-        raise ValueError('Invalid history filter.')
-    limit = max(1, min(limit, 100))
-    filters = {'source_id': SOURCE_ID}
-    if status:
-        filters['status'] = status
-    rows = app_tables.bc_sync_jobs.search(anvil.tables.order_by('requested_at', ascending=False), **filters)[page * limit:(page + 1) * limit]
-    result = []
-    for row in rows:
-        entry = _public_job(row)
-        started, finished = row['started_at'], row['finished_at']
-        requester = row['requested_by']
-        entry.update(refresh_months=row['refresh_months'], requested_by=requester['email'] if requester is not None else None,
-                     duration_seconds=max(0, (finished - started).total_seconds()) if started and finished else _age(started))
-        result.append(entry)
-    return result
 
 
-@anvil.server.callable(require_user=True)
-def bc_job_detail(job_id) -> dict:
-    _require_user()
-    job = _job(job_id)
-    manifest = job['manifest'] or {}
-    result = _public_job(job)
-    result['manifest'] = {key: manifest.get(key) for key in ('batch_id', 'companies', 'started_utc', 'completed_utc', 'exporter_version', 'consistency')}
-    stored = {row['file_key']: row for row in app_tables.bc_sync_files.search(job_id=job_id)}
-    consistency = result['manifest'].get('consistency')
-    result['manifest']['consistency'] = {key: consistency.get(key) for key in ('isolation', 'cross_query_snapshot', 'note')} if isinstance(consistency, dict) else None
-    result['files'] = []
-    for entry in manifest.get('files', []):
-        file = stored.get(hashlib.sha256(entry['path'].encode()).hexdigest())
-        item = {key: entry.get(key) for key in ('company', 'dataset', 'partition', 'rows', 'operation', 'period_start', 'period_end_exclusive', 'bytes')}
-        # File rows of snapshots older than the previous one are pruned after publication.
-        pruned = file is None and job['status'] == 'completed'
-        item.update(totals={key: str(value) for key, value in entry.get('totals', {}).items()},
-                    verified=pruned or bool(file and file['verified']), reconciled=pruned or bool(file and file['reconciled']))
-        result['files'].append(item)
-    return result
 
 
 @anvil.server.callable(require_user=True)
@@ -467,34 +426,7 @@ def bc_admin_cancel_active(reason) -> dict | None:
     return _public_job(_job(job_id))
 
 
-@anvil.server.callable(require_user=True)
-def bc_admin_worker_status() -> dict:
-    _require_user(admin=True)
-    state = _state()
-    active = _job(state['active_job_id']) if state['active_job_id'] else None
-    age = _age(state['worker_seen_at'])
-    return {'worker_id': state['worker_id'], 'worker_seen_at': state['worker_seen_at'],
-            'age_seconds': age, 'worker_online': age is not None and age < 120,
-            'heartbeat_at': active['heartbeat_at'] if active else None,
-            'step': active['step'] if active else None, 'last_schedule_slot': state['last_schedule_slot']}
 
 
-@anvil.server.callable(require_user=True)
-def bc_latest_export() -> dict | None:
-    """Return sanitized published metadata. Raw files remain server-only."""
-    _require_user()
-    state = _state()
-    return bc_job_detail(state['latest_job_id']) if state['latest_job_id'] else None
 
 
-def published_file_chunks(job_id, path):
-    """Trusted-only ingestion helper. Never register as a callable."""
-    job = _job(job_id)
-    if job['status'] != 'completed':
-        raise ValueError('Export is not published.')
-    file_key = hashlib.sha256(path.encode()).hexdigest()
-    file = app_tables.bc_sync_files.get(job_id=job_id, file_key=file_key)
-    if file is None or file['path'] != path:
-        raise ValueError('Unknown export file.')
-    for row in app_tables.bc_sync_chunks.search(anvil.tables.order_by('chunk_index'), job_id=job_id, file_key=file_key):
-        yield row['data'].get_bytes()

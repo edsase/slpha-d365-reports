@@ -149,129 +149,24 @@ def fin_context(company=None) -> dict:
             'complete_month': M.label_of(M.latest_complete_month(ledger)) if M.latest_complete_month(ledger) else None}
 
 
-def _result(job, ledger, y, m, **extra):
-    return {'state': 'ready', 'title': extra.pop('title', ''), 'period': M.label_of(y * 100 + m), 'snapshot': job['job_id'], **extra}
 
 
-@anvil.server.callable(require_user=True)
-def fin_report(key, company=None, year=None, month=None) -> dict:
-    """One director report (or the EXCO summary with key 'exco') as Plotly blocks."""
-    _guard()
-    if key not in REPORT_KEYS + ['exco']:
-        raise ValueError('Unknown report.')
-    job, company = _job(company)
-    if job is None:
-        return NOT_CONNECTED
-    ledger, data, maps, unconfirmed = _data(job, company)
-    period = _period(ledger, year, month)
-    if period is None:
-        return NOT_CONNECTED
-    y, m = period
-    exc = M.exceptions(ledger, maps, y, m, unconfirmed)
-    if key == 'exco':
-        exco = M.exco_summary(data, y, m)
-        revenue, expenditure = M.revenue_analysis(data, y, m), M.expenditure_analysis(data, y, m)
-        points = M.commentary(data, y, m, exc)
-        blocks = [X.table_block(exco.plain())] + [X.chart_figure(c) for c in M.exco_charts(data, y, m, revenue, expenditure)]
-        return _result(job, ledger, y, m, title='EXCO financial summary', blocks=blocks, points=[{'tag': t, 'text': x} for t, x in points],
-                       notes=[e['check'] + ': ' + e['detail'] for e in exc if e['severity'] == 'high'][:3])
-    func = {k: f for k, _, f in M.REPORTS}[key]
-    report = func(data, y, m)
-    return _result(job, ledger, y, m, title=report.title, blocks=X.blocks_for(report), notes=report.notes, points=[])
 
 
-@anvil.server.callable(require_user=True)
-def fin_checks(company=None, year=None, month=None) -> dict:
-    """Data exceptions list with samples."""
-    _guard()
-    job, company = _job(company)
-    if job is None:
-        return NOT_CONNECTED
-    ledger, data, maps, unconfirmed = _data(job, company)
-    period = _period(ledger, year, month)
-    if period is None:
-        return NOT_CONNECTED
-    y, m = period
-    items = M.exceptions(ledger, maps, y, m, unconfirmed)
-    order = {'high': 0, 'medium': 1, 'info': 2, 'ok': 3}
-    items.sort(key=lambda e: order[e['severity']])
-    summary = {'high': 0, 'medium': 0, 'info': 0, 'ok': 0}
-    for e in items:
-        summary[e['severity']] += 1
-    return _result(job, ledger, y, m, title='Data checks', summary=summary,
-                   items=[{'severity': e['severity'], 'check': e['check'], 'detail': e['detail'], 'count': e['count'],
-                           'samples': ['%s: %s' % (label, '{:,.0f}'.format(value)) for label, value in e['rows'][:10]]} for e in items])
 
 
 # ------------------------------------------------------------------------------------ mappings
 
-def _group(group):
-    if group not in M.GROUPS:
-        raise ValueError('Unknown mapping group.')
-    return M.GROUPS[group]
 
 
-@anvil.server.callable(require_user=True)
-def fin_mapping_groups() -> list:
-    sync._require_user(start=True)
-    return [{'key': k, 'title': v[0], 'labels': v[2]} for k, v in M.GROUPS.items()]
 
 
-def _mapping_rows(company, group):
-    title, stmt, labels = _group(group)
-    job, company = _job(company)
-    if job is None:
-        return []
-    ledger = _load(job, company)
-    current = {row['account_no']: row for row in app_tables.bc_account_map.search(group=group)}
-    seen, rows = set(), []
-    for account in sorted(ledger.accounts.values(), key=lambda a: (a.natural, a.no)):
-        if account.natural in seen or not M.eligible(group, account):
-            continue
-        seen.add(account.natural)
-        saved = current.get(account.natural)
-        suggestion = M.suggest(group, account)
-        rows.append({'account': account.natural, 'name': account.name, 'options': [''] + list(labels), 'label': saved['label'] if saved else '',
-                     'confirmed': bool(saved and saved['confirmed']), 'suggestion': suggestion or ''})
-    return rows
 
 
-@anvil.server.callable(require_user=True)
-def fin_mapping_rows(company, group) -> list:
-    sync._require_user(start=True)
-    return _mapping_rows(company, group)
 
 
-@anvil.server.callable(require_user=True)
-def fin_mapping_save(company, group, changes) -> list:
-    """changes: [{'account': natural, 'label': label or ''}]. Saved mappings are confirmed."""
-    sync._require_user(start=True)
-    title, stmt, labels = _group(group)
-    current = {row['account_no']: row for row in app_tables.bc_account_map.search(group=group)}
-    for change in changes:
-        account, label = change['account'], change['label'] or ''
-        if label and label not in labels:
-            raise ValueError('Label is not allowed for this group.')
-        row = current.get(account)
-        if not label:
-            if row is not None:
-                row.delete()
-        elif row is None:
-            app_tables.bc_account_map.add_row(group=group, account_no=account, label=label, confirmed=True)
-        else:
-            row.update(label=label, confirmed=True)
-    return _mapping_rows(company, group)
 
 
-@anvil.server.callable(require_user=True)
-def fin_mapping_prefill(company, group) -> list:
-    """Write name-based suggestions for unmapped accounts. They stay unconfirmed until saved."""
-    sync._require_user(start=True)
-    _group(group)
-    for row in _mapping_rows(company, group):
-        if not row['label'] and row['suggestion']:
-            app_tables.bc_account_map.add_row(group=group, account_no=row['account'], label=row['suggestion'], confirmed=False)
-    return _mapping_rows(company, group)
 
 
 # ------------------------------------------------------------------------------------ downloads

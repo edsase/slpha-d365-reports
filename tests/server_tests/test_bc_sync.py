@@ -106,7 +106,8 @@ def test_full_dataset_replacement_and_decimal_reconciliation(env):
     assert finish(first)['status']=='completed'
     second=upload([export_file('gl_accounts',[account('2')])],2)
     assert finish(second)['status']=='completed'
-    assert [row['No'] for row in reports.payloads(reports.partitions(reports.snapshot(), 'COMPANY A','gl_accounts'))] == ['2']
+    parts=reports.partitions(reports.snapshot(), 'COMPANY A','gl_accounts')
+    assert [row['payload']['No'] for part in parts for row in app_tables.bc_finance_rows.search(partition_id=part['partition_id'])] == ['2']
 
 
 def test_bad_total_preserves_previous_publication(env):
@@ -143,7 +144,7 @@ def test_same_worker_resumes_other_worker_cannot_takeover_and_cancel(env):
 
 def test_no_permission_and_worker_denial():
     anvil.users.logout()
-    for function,args in [(sync.bc_request_refresh,()),(sync.bc_refresh_status,()),(sync.bc_job_history,()),(sync.bc_job_detail,('0'*32,)),(sync.bc_admin_cancel_active,('reason',)),(sync.bc_admin_worker_status,()),(sync.bc_initialize_sync,())]:
+    for function,args in [(sync.bc_request_refresh,()),(sync.bc_refresh_status,()),(sync.bc_admin_cancel_active,('reason',)),(sync.bc_initialize_sync,())]:
         with pytest.raises(anvil.server.PermissionDenied):
             function(*args)
     # The actual test caller is trusted server code, which worker auth rejects.
@@ -154,7 +155,7 @@ def test_no_permission_and_worker_denial():
 def test_public_summaries_do_not_leak(env):
     job=upload([export_file('gl_entries',[gl_row()],totals={'Amount':'0.1'})])
     assert finish(job)['status']=='completed'
-    data=[sync.bc_refresh_status(),sync.bc_job_history(),sync.bc_job_detail(job['job_id']),sync.bc_latest_export()]
+    data=[sync.bc_refresh_status()]
     forbidden={'lease_token','worker_id','verify_task_id','verify_owner','manifest_sha256','physical_table','data','payload'}
     def inspect(value):
         if isinstance(value,dict):
@@ -251,8 +252,7 @@ def test_cancel_preserves_previous_snapshot(env):
 def test_view_only_and_sync_permissions_are_enforced(env):
     env.update(can_sync_finance=False,can_view_finance_exports=True,can_admin_finance_sync=False)
     assert sync.bc_refresh_status()['can_start'] is False
-    assert sync.bc_job_history()==[]
-    for function,args in [(sync.bc_request_refresh,()),(sync.bc_initialize_sync,()),(sync.bc_admin_worker_status,()),(sync.bc_admin_cancel_active,('reason',))]:
+    for function,args in [(sync.bc_request_refresh,()),(sync.bc_initialize_sync,()),(sync.bc_admin_cancel_active,('reason',))]:
         with pytest.raises(anvil.server.PermissionDenied):
             function(*args)
     env.update(can_sync_finance=True,can_view_finance_exports=False)
@@ -338,26 +338,20 @@ def test_reports_end_to_end_with_downloads_and_mappings(env):
     context = fin.fin_context()
     assert context['state'] == 'ready' and (context['year'], context['month']) == (2026, 10)
     assert context['complete_month'] == 'Oct 2026'
-    rows = fin.fin_mapping_prefill(COMPANY, 'stream')
-    assert [r['label'] for r in rows if r['account'] == '400100'] == ['Marine charges']
-    assert [r['confirmed'] for r in rows if r['account'] == '400100'] == [False]
-    fin.fin_mapping_save(COMPANY, 'stream', [{'account': '400100', 'label': 'Marine charges'}])
-    assert app_tables.bc_account_map.get(group='stream', account_no='400100')['confirmed'] is True
-    keys = [key for key, _, _ in model.REPORTS] + ['exco']
-    for key in keys:
-        result = fin.fin_report(key)
-        assert result['state'] == 'ready' and result['blocks'], key
+    app_tables.bc_account_map.add_row(group='stream', account_no='400100', label='Marine charges', confirmed=True)
     job, company = fin._job()
     ledger, data, maps, unconfirmed = fin._data(job, company)
+    for key, _, func in model.REPORTS:
+        assert func(data, 2026, 10).tables, key
+    assert model.exco_summary(data, 2026, 10).rows
     statement = model.income_statement(data, 2026, 10).tables[0]
     by_label = {row['label']: row['cells'] for row in statement.rows}
     assert by_label['Marine']['ytd'] == 3000 and by_label['Total expenditure']['ytd'] == 800
     assert by_label['Surplus / (deficit)']['ytd'] == 2200
     sheet = model.balance_sheet(data, 2026, 10).tables[0]
     assert abs({row['label']: row['cells']['cur'] for row in sheet.rows}['Difference (assets less liabilities and equity; should be zero)']) < 0.001
-    checks = fin.fin_checks()
     assert len(app_tables.bc_ledger_cache.search()) == 1  # built by the publishing task
-    names = {item['check'] for item in checks['items']}
+    names = {item['check'] for item in model.exceptions(ledger, maps, 2026, 10, unconfirmed)}
     assert 'Ledger balances overall' in names and 'Ledger does not balance overall' not in names
     workbook = fin.fin_download('xlsx')
     assert workbook.name == 'SLPHA_Finance_Reports_2026-10.xlsx' and workbook.length > 5000
@@ -370,28 +364,25 @@ def test_unbalanced_ledger_is_reported(env):
     months = sample_months()
     months['2026-10'].append(posting(9, 5, '2026-10', 'F-600100', '50'))
     publish_ledger(months)
-    checks = fin.fin_checks()
-    assert checks['summary']['high'] >= 1
-    assert {'Ledger does not balance overall', 'Transactions that do not balance'} <= {item['check'] for item in checks['items']}
+    job, company = fin._job()
+    ledger, data, maps, unconfirmed = fin._data(job, company)
+    items = model.exceptions(ledger, maps, 2026, 10, unconfirmed)
+    assert any(item['severity'] == 'high' for item in items)
+    assert {'Ledger does not balance overall', 'Transactions that do not balance'} <= {item['check'] for item in items}
 
 
 def test_reporting_requires_a_signed_in_finance_user(env):
     anvil.users.logout()
-    for call in (fin.fin_context, lambda: fin.fin_report('exco'), fin.fin_checks, lambda: fin.fin_download('xlsx'), lambda: fin.fin_mapping_rows(COMPANY, 'stream')):
+    for call in (fin.fin_context, lambda: fin.fin_download('xlsx')):
         with pytest.raises(anvil.server.PermissionDenied):
             call()
 
 
-def test_mapping_page_works_without_prepared_cache_and_for_every_group(env):
+def test_downloads_work_without_prepared_cache(env):
     publish_ledger(sample_months())
     app_tables.bc_ledger_cache.delete_all_rows()  # a snapshot published before the cache existed
     fin._ledgers.clear()
-    assert fin.fin_mapping_groups()
-    for group in model.GROUPS:
-        rows = fin.fin_mapping_rows(COMPANY, group)
-        assert isinstance(rows, list)
-        fin.fin_mapping_prefill(COMPANY, group)
-        fin.fin_mapping_save(COMPANY, group, [{'account': r['account'], 'label': r['label']} for r in rows])
+    assert fin.fin_download('xlsx').length > 5000
     assert len(app_tables.bc_ledger_cache.search()) == 1
 
 
@@ -422,13 +413,9 @@ def test_every_page_returns_browser_safe_data_from_odata_style_records(env):
     context = fin.fin_context()
     assert context['state'] == 'ready'
     wire_safe(context)
-    for key in [k for k, _, _ in model.REPORTS] + ['exco']:
-        result = fin.fin_report(key, context['company'], context['year'], context['month'])
-        wire_safe(result)
-        assert result['state'] == 'ready' and result['blocks']
-    wire_safe(fin.fin_checks())
-    wire_safe(fin.fin_mapping_groups())
-    for group in model.GROUPS:
-        wire_safe(fin.fin_mapping_rows(COMPANY, group))
-    income = fin.fin_report('income_statement')['blocks'][0]['data'][0]['cells']['values']
-    assert any('Cost of Goods Sold' in cell for cell in income[0])
+    job, company = fin._job(context['company'])
+    ledger, data, maps, unconfirmed = fin._data(job, company)
+    for key, _, func in model.REPORTS:
+        assert func(data, context['year'], context['month']).tables, key
+    income = model.income_statement(data, context['year'], context['month']).tables[0]
+    assert any('Cost of Goods Sold' in row['label'] for row in income.rows)

@@ -1092,46 +1092,10 @@ def assumptions(maps_confirmed):
 
 
 # Name-based suggestions for the Mappings page. They are only a starting point and stay unconfirmed until saved.
-SUGGEST = {
-    'stream': [('Marine charges', ('marine', 'pilot', 'tug', 'berth', 'vessel', 'light dues', 'harbour dues', 'port dues', 'anchorage', 'mooring')),
-               ('Concession income', ('concession', 'royalt', 'licence fee', 'license fee')),
-               ('Rent', ('rent', 'lease')),
-               ('Non-operating income', ('interest', 'exchange gain', 'gain on', 'dividend', 'grant', 'sundry income', 'fair value')),
-               ('Cargo and other services', ('cargo', 'wharfage', 'storage', 'ferry', 'ferries', 'service', 'handling', 'fee'))],
-    'staff': [('End of service benefits', ('end of service', 'gratuity', 'severance', 'eosb')),
-              ('Contract workers', ('contract', 'casual', 'temporary', 'outsourc')),
-              ('Allowances', ('allowance', 'bonus', 'overtime', 'housing', 'transport', 'medical')),
-              ('Salaries', ('salar', 'wage', 'basic pay'))],
-    'wc': [('Withholding tax', ('withholding', 'wht')), ('Corporation tax', ('corporation tax', 'income tax')), ('NASSIT', ('nassit',)), ('PAYE', ('paye',)), ('GST', ('gst',)),
-           ('Deferred income', ('deferred income', 'income received in advance', 'unearned')), ('Provisions', ('provision',)), ('Accruals', ('accrual', 'accrued')),
-           ('Payables', ('payable', 'creditor')), ('Receivables', ('receivable', 'debtor'))],
-    'cf': [('Cash and bank', ('bank', 'cash')), ('Non-cash', ('depreciation', 'amortis', 'impairment')),
-           ('Investing', ('fixed asset', 'property', 'plant', 'equipment', 'vehicle', 'building', 'vessel', 'work in progress', 'cwip', 'intangible')),
-           ('Financing', ('loan', 'borrowing', 'share capital', 'reserve', 'grant', 'retained', 'accumulated surplus')),
-           ('Operating', ('receivable', 'payable', 'inventor', 'stock', 'prepay', 'accru', 'provision', 'tax', 'deferred', 'deposit', 'paye', 'nassit', 'gst', 'withholding'))],
-    'fa': [('Capital work in progress', ('work in progress', 'wip', 'cwip')), ('Accumulated depreciation', ('accumulated dep', 'accum dep', 'acc. dep')),
-           ('Cost', ('property', 'plant', 'equipment', 'vehicle', 'building', 'land', 'vessel', 'furniture', 'fixed asset', 'cost'))],
-    'fx': [('Exchange gain/loss', ('exchange',))],
-    'catch': [('Catch-all', ('sundry', 'miscellaneous', 'suspense', 'clearing', 'unallocated', 'other'))],
-}
 
 
-def suggest(group, account):
-    """Suggested label for an account, or None."""
-    name = account.name.lower()
-    if group == 'cf' and account.stmt == 'IS':
-        return 'Non-cash' if any(w in name for w in ('depreciation', 'amortis', 'impairment')) else None
-    if group == 'cf' and 'accumulated' in name and 'surplus' not in name:
-        return 'Investing'
-    for label, words in SUGGEST[group]:
-        if any(w in name for w in words):
-            return label
-    return None
 
 
-def eligible(group, account):
-    stmt = GROUPS[group][1]
-    return account.posting and (stmt is None or account.stmt == stmt) and not (group == 'stream' and account.kind != 'income')
 
 
 # --------------------------------------------------------------------------------------
