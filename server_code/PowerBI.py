@@ -1,3 +1,5 @@
+import anvil.google.auth, anvil.google.drive, anvil.google.mail
+from anvil.google.drive import app_files
 """Power BI embedded report for signed-in finance users.
 
 A service principal (Azure AD app) signs in to Azure, looks up the configured report in the Power BI

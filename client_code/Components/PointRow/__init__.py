@@ -1,4 +1,6 @@
 from ._anvil_designer import PointRowTemplate
+import anvil.google.auth, anvil.google.drive
+from anvil.google.drive import app_files
 
 
 class PointRow(PointRowTemplate):

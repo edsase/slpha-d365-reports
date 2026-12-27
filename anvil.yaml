@@ -322,5 +322,8 @@ services:
   source: /runtime/services/anvil/users.yml
 - {source: /runtime/services/anvil/tests.yml}
 - {source: /runtime/services/anvil/secrets.yml}
+- client_config: {}
+  server_config: {}
+  source: /runtime/services/google.yml
 startup: {module: Form1, type: form}
 uplink_visible: true

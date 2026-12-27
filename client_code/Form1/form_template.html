@@ -1,7 +1,7 @@
 <div>
 <section class="login-screen" anvil:name="login_screen">
   <div class="login-card">
-    <img class="login-logo" src="_/theme/slpha-logo.jpeg" alt="Sierra Leone Ports and Harbours Authority logo" width="132" height="132">
+    <img src="_/theme/slpha-logo.jpeg" alt="Sierra Leone Ports and Harbours Authority logo" width="132" height="132" class="login-logo" />
     <div class="login-identity"><h1>Finance Workspace</h1><p>Sierra Leone Ports and Harbours Authority</p></div>
     <p>Sign in to access your company’s financial reports and data refresh tools.</p>
     <div role="status" aria-live="polite"><anvil-component type="Label" name="login_message"></anvil-component></div>
@@ -11,12 +11,12 @@
   </div>
 </section>
 <div class="workspace" anvil:name="workspace_panel">
-<aside class="sidebar" anvil:name="sidebar_panel"><div class="brand"><img class="brand-logo" src="_/theme/slpha-logo.jpeg" alt="SLPHA logo" width="108" height="108"><div class="brand-name">SLPHA<span>FINANCE WORKSPACE</span></div></div>
+<aside class="sidebar" anvil:name="sidebar_panel"><div class="brand"><img src="_/theme/slpha-logo.jpeg" alt="SLPHA logo" width="108" height="108" class="brand-logo" /><div class="brand-name">SLPHA<span>FINANCE WORKSPACE</span></div></div>
 <nav aria-label="Main navigation"><anvil-component type="Button" name="nav_exco" prop:text="EXCO summary"></anvil-component><anvil-component type="Button" name="nav_reports" prop:text="Director reports"></anvil-component><anvil-component type="Button" name="nav_powerbi" prop:text="Power BI"></anvil-component><anvil-component type="Button" name="nav_checks" prop:text="Data checks"></anvil-component><anvil-component type="Button" name="nav_ai" prop:text="AI analysis"></anvil-component><anvil-component type="Button" name="nav_downloads" prop:text="Downloads"></anvil-component><anvil-component type="Button" name="nav_mappings" prop:text="Mappings"></anvil-component><anvil-component type="Button" name="nav_refresh" prop:text="Data refresh"></anvil-component><anvil-component type="Button" name="nav_admin" prop:text="Administration"></anvil-component></nav>
-<div class="sidebar-foot">Business Central<br>Finance Director's workspace</div></aside>
-<div class="workspace-body"><header class="workspace-header"><anvil-component type="Button" name="menu" prop:text="&#9776;" prop:tooltip="Toggle navigation"></anvil-component>
-<div class="context-fields"><anvil-component type="DropDown" name="company" prop:placeholder="Company"></anvil-component><anvil-component type="DropDown" name="year" prop:placeholder="Year"></anvil-component><anvil-component type="DropDown" name="month" prop:placeholder="Month"></anvil-component></div>
-<anvil-component type="Label" name="signed_in_email" prop:role="muted"></anvil-component><anvil-component type="Button" name="login" prop:text="Sign out"></anvil-component></header>
+<div class="sidebar-foot">Business Central<br />Finance Director's workspace</div></aside>
+<div class="workspace-body"><header class="workspace-header"><anvil-component type="Button" name="menu" prop:text="☰" prop:tooltip="Toggle navigation"></anvil-component>
+  <div class="context-fields"><anvil-component type="DropDown" name="company" prop:placeholder="Company"></anvil-component><anvil-component type="DropDown" name="year" prop:placeholder="Year"></anvil-component><anvil-component type="DropDown" name="month" prop:placeholder="Month"></anvil-component></div>
+  <anvil-component type="Label" name="signed_in_email" prop:role="muted"></anvil-component><anvil-component type="Button" name="login" prop:text="Sign out"></anvil-component></header>
 <div class="freshness"><anvil-component type="Label" name="context" prop:text="Loading the latest published snapshot"></anvil-component></div>
 <main class="workspace-main"><anvil-component type="Label" name="title" prop:text="EXCO summary" prop:role="h1"></anvil-component><anvil-component type="Label" name="subtitle" prop:text="All amounts in Sierra Leone Leones (SLE)" prop:role="lede"></anvil-component><anvil-component type="Label" name="notice" prop:role="notice"></anvil-component>
 <section anvil:name="exco_section"><anvil-component type="RepeatingPanel" name="exco_blocks" prop:item_template="SLPHA___D365___Reports.Components.ReportBlock"></anvil-component><article class="commentary"><anvil-component type="Label" name="points_title" prop:text="What is driving performance" prop:role="section-title"></anvil-component><anvil-component type="RepeatingPanel" name="points" prop:item_template="SLPHA___D365___Reports.Components.PointRow"></anvil-component></article></section>
@@ -29,4 +29,4 @@
 <section anvil:name="refresh_section"><anvil-component type="ColumnPanel" name="sync_host"></anvil-component></section>
 <section anvil:name="admin_section"><anvil-component type="ColumnPanel" name="admin_host"></anvil-component></section>
 <anvil-component type="Timer" name="ai_poll" prop:interval="0"></anvil-component>
-</main><footer>SLPHA &middot; Finance Workspace</footer></div></div></div>
+</main><footer>SLPHA · Finance Workspace</footer></div></div></div>

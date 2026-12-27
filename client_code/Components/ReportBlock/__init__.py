@@ -1,4 +1,6 @@
 from ._anvil_designer import ReportBlockTemplate
+import anvil.google.auth, anvil.google.drive
+from anvil.google.drive import app_files
 
 
 class ReportBlock(ReportBlockTemplate):

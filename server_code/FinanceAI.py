@@ -1,3 +1,5 @@
+import anvil.google.auth, anvil.google.drive, anvil.google.mail
+from anvil.google.drive import app_files
 """AI-aided analysis of the published finance figures with Claude.
 
 The analysis runs in a background task (a thinking model can take longer than a server call is

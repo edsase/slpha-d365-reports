@@ -1,4 +1,6 @@
 from ._anvil_designer import MapRowTemplate
+import anvil.google.auth, anvil.google.drive
+from anvil.google.drive import app_files
 
 
 class MapRow(MapRowTemplate):
